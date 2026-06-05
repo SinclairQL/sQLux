@@ -7,7 +7,7 @@
 #include "memaccess.h"
 #include "general.h"
 #include "QL_screen.h"
-#include "SDL2screen.h"
+#include "SDL3screen.h"
 #include "qsound.h"
 #include "qimsi.h"
 #include "qimi.h"
@@ -47,7 +47,7 @@ static void address_error(aw32 addr, int is_write)
 			zx8301_ram((n), (w));                                  \
 	} while (0)
 
-/* Screen capture: the line the beam is scanning (SDL2screen.c) */
+/* Screen capture: the line the beam is scanning (SDL3screen.c) */
 extern uint32_t snap_hot_lo, snap_hot_hi;
 void QLSDLScreenWrite(uint32_t addr, unsigned n);
 #define SCREEN_WRITE(addr, n)                                                  \
