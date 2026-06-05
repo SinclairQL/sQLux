@@ -1,6 +1,7 @@
-/* Sound updated for SDL2 */
-#include <SDL.h>
+/* Sound updated for SDL3 */
+#include <SDL3/SDL.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include "debug.h"
 #include "QL68000.h"
 #include "QL_sound.h"
@@ -24,7 +25,7 @@ typedef struct {		// Beep parameters written to ipc8049
 } ipc_sound;
 
 typedef struct {
-	SDL_mutex* mutex; 	// Mutex protecting writing to the structure
+	SDL_Mutex* mutex; 	// Mutex protecting writing to the structure
 	int in_use;		// Index to pic_sound buffer being played
 	int last_written;	// Latest buffer to play
 	ipc_sound beep[3];	// The buffers
@@ -49,8 +50,7 @@ typedef struct {
 static bool sound_enabled = false;	// True if sound enabled successfully
 static int audio_volume; 		// audio volume, 0 to 127
 
-static SDL_AudioDeviceID QLSDLAudio;
-static SDL_AudioSpec want;
+static SDL_AudioStream *QLSDLStream = NULL;
 static SDL_AudioSpec have;
 
 static sound_data sound;
@@ -61,6 +61,8 @@ static current_sound c_sound;
  * Local functions
  */
 void audioCallback(void* userdata, Uint8* stream, int len);
+static void SDLCALL QLAudioStreamCallback(void* userdata, SDL_AudioStream* stream,
+					  int additional_amount, int total_amount);
 
 static void setVolume(int volume);
 static void setPitchDuration();
@@ -87,30 +89,32 @@ void initSound(int volume) {
 
 	if ((volume != 0) && (!sound_enabled)) {
 		// Create the sound driver
-		if(SDL_Init(SDL_INIT_AUDIO)) {
+		if(!SDL_Init(SDL_INIT_AUDIO)) {
 			if (V1) {
 				printf("Audio Failed to initialize: %s\n", SDL_GetError());
 			}
 			return;
 		}
 
-		SDL_zero(want);
-		want.freq = FREQUENCY;
-		want.format = AUDIO_S16SYS;
-		want.channels = 2; // Open SDL audio device in stereo
-		want.samples = SAMPLES;
-		want.callback = audioCallback;
+		SDL_zero(have);
+		have.freq = FREQUENCY;
+		have.format = SDL_AUDIO_S16;
+		have.channels = 2; // Open SDL audio device in stereo
 
-		QLSDLAudio = SDL_OpenAudioDevice(NULL, 0, &want, &have, SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+		// SDL3 converts our buffers to the device format via the stream,
+		// so we always generate at the requested FREQUENCY.
+		QLSDLStream = SDL_OpenAudioDeviceStream(
+			SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &have,
+			QLAudioStreamCallback, NULL);
 
-		if(!QLSDLAudio) {
+		if(!QLSDLStream) {
 			if (V1) {
 				printf("Failed to open audio device: %s\n", SDL_GetError());
 			}
 			return;
 		}
 		if (V1) {
-			printf("Audio actual SDL2 frequency: %d Hz (Samples: %d)\n", have.freq, have.samples);
+			printf("Audio frequency: %d Hz\n", have.freq);
 		}
 		sound.mutex = SDL_CreateMutex();
 
@@ -134,7 +138,8 @@ void initSound(int volume) {
 		qsound_init(qsfreq, have.freq, qsstereo);
 		ipc_lle_audio_init(have.freq);
 
-		SDL_PauseAudioDevice(QLSDLAudio, 0); // Keep audio device running
+		// The device is opened paused; start it running.
+		SDL_ResumeAudioStreamDevice(QLSDLStream);
 	}
 	return;
 }
@@ -145,8 +150,9 @@ void closeSound() {
 	if (sound.mutex)
 		SDL_DestroyMutex(sound.mutex);
 
-	if (QLSDLAudio) {
-		SDL_CloseAudioDevice(QLSDLAudio);
+	if (QLSDLStream) {
+		SDL_DestroyAudioStream(QLSDLStream);
+		QLSDLStream = NULL;
 	}
 }
 
@@ -251,8 +257,8 @@ void BeepSound(unsigned char *arg) {
 		sound.beep[write_num].fuzz, sound.beep[write_num].random);
 #endif
 
-		// Always unpause the sound here, in case the callback has paused itself
-		SDL_PauseAudioDevice(QLSDLAudio, 0);
+		// Make sure the device is running, in case it was paused
+		SDL_ResumeAudioStreamDevice(QLSDLStream);
 	}
 }
 
@@ -265,6 +271,34 @@ void KillSound() {
 		sound.in_use = -1;
 		sound.last_written = -1;
 		SDL_UnlockMutex(sound.mutex);
+	}
+}
+
+/*
+ * SDL3 audio stream callback. SDL asks us for `additional_amount` bytes of
+ * data; we generate it in SAMPLES-sized chunks using the existing
+ * audioCallback() (which fills a buffer SDL2-style) and feed it to the stream.
+ * The format is signed 16-bit stereo, so a sample frame is 4 bytes.
+ */
+static void SDLCALL QLAudioStreamCallback(void* userdata, SDL_AudioStream* stream,
+					  int additional_amount, int total_amount)
+{
+	UNUSED(total_amount);
+
+	Sint16 buffer[SAMPLES * 2];
+	const int frame = 2 * sizeof(Sint16);
+
+	while (additional_amount > 0) {
+		// Whole sample frames only
+		int len = ((additional_amount + frame - 1) / frame) * frame;
+
+		if (len > (int)sizeof(buffer))
+			len = (int)sizeof(buffer);
+
+		audioCallback(userdata, (Uint8*)buffer, len);
+		SDL_PutAudioStreamData(stream, buffer, len);
+
+		additional_amount -= len;
 	}
 }
 

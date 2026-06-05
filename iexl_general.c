@@ -6,7 +6,7 @@
 
 #include "QL68000.h"
 #include "debug.h"
-#include "SDL2screen.h"
+#include "SDL3screen.h"
 #include "memaccess.h"
 #include "mmodes.h"
 #include "unixstuff.h"
@@ -529,7 +529,7 @@ void ExecuteLoop(void)  /* fetch and dispatch loop */
    * 68008 has executed all its cycles; firing the frame interrupt here, when
    * the host tick arrives, would cut the frame short. Only at unlimited speed
    * is the host tick the time reference. */
-  if (!speed && SDL_AtomicGet(&doPoll)) dosignal();
+  if (!speed && SDL_GetAtomicInt(&doPoll)) dosignal();
 
   if(extraFlag)
     {

@@ -35,7 +35,7 @@
 #include "QL_driver.h"
 
 #include "memaccess.h"
-#include "SDL2screen.h"
+#include "SDL3screen.h"
 
 #include "q-emulator.h"
 #include "qdos-file-header.h"
@@ -628,12 +628,12 @@ typedef union {
 static void FillHeaderFromStat(qdos_file_hdr *h, const struct stat *st,
 			       int seekbase)
 {
-	h->f_length = SDL_SwapBE32(st->st_size - seekbase + 64);
-	h->f_update = SDL_SwapBE32(ux2qltime(st->st_mtime));
+	h->f_length = SDL_Swap32BE(st->st_size - seekbase + 64);
+	h->f_update = SDL_Swap32BE(ux2qltime(st->st_mtime));
 	h->f_type = S_ISDIR(st->st_mode) ? 255 : 0;
 
 	if (h->f_type == 255) {
-		unsigned int name_len = SDL_SwapBE16(h->f_szname);
+		unsigned int name_len = SDL_Swap16BE(h->f_szname);
 
 		if (name_len < sizeof(h->f_name))
 			h->f_name[name_len] = DIR_SEPARATOR;

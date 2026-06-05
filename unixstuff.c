@@ -48,7 +48,7 @@
 #include "QL_sound.h"
 #include "uxfile.h"
 #include "QL_screen.h"
-#include "SDL2screen.h"
+#include "SDL3screen.h"
 #include "version.h"
 #include "Xscreen.h"
 #include "mdv.h"
@@ -159,7 +159,7 @@ static int flptest = 0;
 
 void dosignal()
 {
-	SDL_AtomicSet(&doPoll, 0);
+	SDL_SetAtomicInt(&doPoll, 0);
 
 	if (--scrcnt < 0) {
 		set_rtc_emu();
@@ -182,12 +182,12 @@ void cleanup(int err)
 
 	SDL_Event event;
 
-	event.user.type = SDL_USEREVENT;
+	event.user.type = SDL_EVENT_USER;
 	event.user.code = USER_CODE_EMUEXIT;
 	event.user.data1 = NULL;
 	event.user.data2 = NULL;
 
-	event.type = SDL_USEREVENT;
+	event.type = SDL_EVENT_USER;
 
 	ret = SDL_PushEvent(&event);
 	if (ret <= 0) {
@@ -428,15 +428,15 @@ extern uint64_t ql_frame_end;     // iexl_general.c
  * cycle: on a QL they never move with respect to the clock of the CPU. */
 uint64_t ql_frame_origin = 0;
 extern void hw_trace_vsync_late(uint64_t late);   // general.c
-SDL_atomic_t speed_toggle_request;
+SDL_AtomicInt speed_toggle_request;
 /* F12 resets the QL: also asked from the host thread and served by QLRunStep
  * between two instructions, when no ROM call of the emulator is running */
-SDL_atomic_t reset_request;
+SDL_AtomicInt reset_request;
 extern void emulatorReset(void);  // src/emulator_init.c
 
 void emulatorRequestReset(void)
 {
-    SDL_AtomicSet(&reset_request, 1);
+    SDL_SetAtomicInt(&reset_request, 1);
 }
 /* CPU_HOG = 0: QDOS is idle, run the rest of the frame at once (xqlmouse.c) */
 int qdos_idle_request = 0;
@@ -475,15 +475,15 @@ void QLRunInit(void)
 
 int QLRunStep(void)
 {
-    if (SDL_AtomicGet(&reset_request)) {
-        SDL_AtomicSet(&reset_request, 0);
+    if (SDL_GetAtomicInt(&reset_request)) {
+        SDL_SetAtomicInt(&reset_request, 0);
         emulatorReset();
         printf("QL reset\n");
         fflush(stdout);
     }
 
-    if (SDL_AtomicGet(&speed_toggle_request)) {
-        SDL_AtomicSet(&speed_toggle_request, 0);
+    if (SDL_GetAtomicInt(&speed_toggle_request)) {
+        SDL_SetAtomicInt(&speed_toggle_request, 0);
         speed = speed ? 0 : speed_cfg;
         frame_start = ql_cycles;
         synced = false;
@@ -615,8 +615,8 @@ int QLRun(void *data)
         if (QLRunStep()) {
             // Exactly when the SDL Timer triggers (50Hz stable).
             if (sem50Hz) {
-                SDL_SemWait(sem50Hz);
-                while (SDL_SemTryWait(sem50Hz) == 0) {
+                SDL_WaitSemaphore(sem50Hz);
+                while (SDL_TryWaitSemaphore(sem50Hz)) {
                     // Consume accumulated ticks
                 }
             } else {

@@ -21,7 +21,7 @@
  * that a stale byte of a block the ROM chose to ignore is never read.
  */
 
-#include <SDL.h>
+#include <SDL3/SDL.h>
 #include "mdv.h"
 #include <stdio.h>
 #include <stdlib.h>

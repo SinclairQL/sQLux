@@ -21,7 +21,7 @@
 
 #include "sqlux_debug.h"
 #include "QL_screen.h"
-#include "SDL2screen.h"
+#include "SDL3screen.h"
 #include "mdv.h"
 #include "ipc.h"
 #include "zx8301.h"

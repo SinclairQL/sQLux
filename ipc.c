@@ -30,7 +30,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include <SDL.h>                         /* SDL_GetTicks */
+#include <SDL3/SDL.h>                         /* SDL_GetTicks */
 
 #include "ipc.h"
 #include "mcs48.h"
