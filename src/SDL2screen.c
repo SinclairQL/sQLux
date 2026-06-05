@@ -4,7 +4,6 @@
  * SPDX: Zlib
  */
 
-#include "GPUshaders.h" // Needs to be before math.h
 #include <inttypes.h>
 #include <math.h>
 #include <SDL.h>
@@ -40,10 +39,9 @@ static char sdl_win_name[128];
 bool ql_fullscreen = false;
 double ql_screen_ratio = 1.0;
 
-extern volatile bool is_display_blank;		// Boolean to handle bit 1 of port $18063
+extern volatile bool is_display_blank; // Boolean to handle bit 1 of port $18063
 
 SDL_atomic_t doPoll;
-bool shaders_selected = false;
 
 SDL_sem *sem50Hz = NULL;
 extern SDL_atomic_t speed_toggle_request;   // unixstuff.c (F10)
@@ -608,8 +606,6 @@ int Pulse50Thread(void *ptr) {
     return 0;
 }
 
-
-
 void QLSDLScreen(void)
 {
 	SDL_DisplayMode sdl_mode;
@@ -617,7 +613,7 @@ void QLSDLScreen(void)
 	int i, w, h;
 	double ay;
 	const char *sysrom = emulatorOptionString("sysrom");
-	const char *win_size, *shader_str;
+	const char *win_size;
 
 	snprintf(sdl_win_name, 128, "sQLux - %s, %dK", sysrom, RTOP / 1024);
 
@@ -689,24 +685,8 @@ void QLSDLScreen(void)
 		sdl_window_mode = SDL_WINDOW_FULLSCREEN_DESKTOP;
 	}
 
-	int shader = 0;
-#ifdef ENABLE_SHADERS
-	shader = emulatorOptionInt("shader");
-	if (shader != 0) {
-		shaders_selected = true;
-	}
-#endif
-
-	bool created = false;
-	if (shaders_selected) {
-		shader_str = emulatorOptionString("shader_file");
-		created = QLGPUCreateDisplay(w, h, (int)lrint(ay), &ql_windowid,
-					     sdl_win_name, sdl_window_mode,
-					     shader, shader_str);
-	} else {
-		created = QLSDLCreateDisplay(w, h, (int)lrint(ay), &ql_windowid,
-					     sdl_win_name, sdl_window_mode);
-	}
+	bool created = QLSDLCreateDisplay(w, h, (int)lrint(ay), &ql_windowid,
+					  sdl_win_name, sdl_window_mode);
 
 	if (!created) {
 		printf("Window creation failed\n");
@@ -932,20 +912,6 @@ static void QLSDLUpdatePixelBuffer()
 	}
 }
 
-// Needed for the shader code
-void QLSDLWritePixels(uint32_t *pixelPtr32)
-{
-	int front = snap_front;
-	if (front < 0)
-		return;
-	uint8_t *emulatorScreenPtr = snap_buf[front];
-	uint8_t *emulatorScreenPtrEnd = emulatorScreenPtr + snap_buf_len;
-
-	emulatorUpdatePixelBufferQL(pixelPtr32, emulatorScreenPtr,
-				    emulatorScreenPtrEnd, snap_mode[front],
-				    snap_blank[front]);
-}
-
 void QLSDLRenderScreen(void)
 {
 	void *texture_buffer;
@@ -970,24 +936,15 @@ void SDLQLFullScreen(void)
 
 	ql_fullscreen = !ql_fullscreen;
 
-	if (shaders_selected) {
-		QLGPUSetFullscreen();
-	} else {
-		SDL_SetWindowFullscreen(
-			ql_window,
-			ql_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
-	}
+	SDL_SetWindowFullscreen(
+		ql_window, ql_fullscreen ? SDL_WINDOW_FULLSCREEN_DESKTOP : 0);
 }
 
 static void QLSDLUpdateScreen()
 {
 	renderer_idle = false;
-	if (shaders_selected) {
-		QLGPUUpdateDisplay();
-	} else {
-		QLSDLUpdatePixelBuffer();
-		QLSDLRenderScreen();
-	}
+	QLSDLUpdatePixelBuffer();
+	QLSDLRenderScreen();
 	renderer_idle = true;
 }
 
@@ -1944,10 +1901,7 @@ static void QLProcessMouse(int x, int y)
 {
 	int qlx = 0, qly = 0;
 
-	if (shaders_selected)
-		QLGPUProcessMouse(&qlx, &qly, x, y);
-	else
-		QLSDLProcessMouse(&qlx, &qly, x, y);
+	QLSDLProcessMouse(&qlx, &qly, x, y);
 
 	QLMovePointer(qlx, qly);
 }
@@ -2122,9 +2076,6 @@ void QLSDLProcessEvents(void)
 				SDL_ShowCursor(SDL_ENABLE);
 				break;
 			case SDL_WINDOWEVENT_RESIZED:
-				if (shaders_selected)
-					QLGPUSetSize(event.window.data1,
-						     event.window.data2);
 				QLSDLUpdateScreen();
 				break;
 			case SDL_WINDOWEVENT_SIZE_CHANGED:
@@ -2163,9 +2114,5 @@ void QLSDLExit(void)
 	}
 #endif
 
-
 	active_metronome = 0; // <-- Detiene el bucle del hilo suavemente
-	if (shaders_selected) {
-		QLGPUClean();
-	}
 }

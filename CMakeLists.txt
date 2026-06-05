@@ -1,7 +1,5 @@
 cmake_minimum_required(VERSION 3.10)
 
-option(SUPPORT_SHADERS "Set to true to enable shader support" OFF)
-option(GPL2_CODE "Set to enable GPL2 code inclusion" OFF)
 option(LTO "Use LTO in compile" OFF)
 option(MACOS_APP_BUNDLE "Build a macOS sQLux.app bundle" OFF)
 
@@ -116,26 +114,9 @@ else()
   find_package(SDL2 REQUIRED)
 endif()
 
-if(SUPPORT_SHADERS)
-  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-    set(SDL2_GPU_INCLUDE_DIRS
-      "${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu-MINGW/include")
-    set(SDL2_GPU_LIB_DIRS "-L${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu-MINGW/lib")
-    set(SDL2_GPU_LIBRARIES "-lSDL2_gpu_s -lopengl32")
-  elseif(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
-    set(SDL2_GPU_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu/include")
-    set(SDL2_GPU_LIB_DIRS "-L${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu/lib")
-    set(SDL2_GPU_LIBRARIES "-lSDL2_gpu -framework OpenGL")
-  else()
-    set(SDL2_GPU_INCLUDE_DIRS "${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu/include")
-    set(SDL2_GPU_LIB_DIRS "-L${CMAKE_CURRENT_BINARY_DIR}/SDL_gpu/lib")
-    set(SDL2_GPU_LIBRARIES "-lSDL2_gpu -lGL -lm")
-  endif()
-else()
-  set(SDL2_GPU_LIBRARIES "-lm")
-  set(SDL2_GPU_INCLUDE_DIRS "")
-  set(SDL2_GPU_LIB_DIRS "")
-endif()
+set(SDL2_GPU_LIBRARIES "-lm")
+set(SDL2_GPU_INCLUDE_DIRS "")
+set(SDL2_GPU_LIB_DIRS "")
 
 include_directories(
   ${CMAKE_CURRENT_LIST_DIR}
@@ -177,7 +158,6 @@ add_executable(
   QLtraps.c
   QVFS.c
   src/SDL2screen.c
-  src/GPUshaders.c
   Xscreen.c
   dummies.c
   general.c
@@ -224,20 +204,6 @@ endif()
 
 if(GPL2_CODE)
   target_sources(sqlux PRIVATE GPL2/w5100.c GPL2/w5100_socket.c)
-endif()
-
-if(SUPPORT_SHADERS)
-  message("Enabling shader support")
-  target_compile_definitions(sqlux PUBLIC ENABLE_SHADERS)
-  set(INSTALL_LIBRARY "FALSE")
-  set(BUILD_DEMOS "FALSE")
-  set(BUILD_SHARED "FALSE")
-  set(BUILD_STATIC "TRUE")
-  set(DISABLE_GLES_1 "TRUE")
-  add_subdirectory(sdl-gpu)
-  target_compile_options(SDL_gpu PRIVATE "-w")
-  target_compile_options(SDL_gpu PRIVATE "-Wno-incompatible-pointer-types")
-  add_dependencies(sqlux SDL_gpu)
 endif()
 
 if(SDL2_LIBRARIES)
@@ -341,8 +307,6 @@ if(LTO)
   set_property(TARGET sqlux PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
 endif()
 
-# Ensure that a bare cmake will always exclude shaders
-unset(SUPPORT_SHADERS CACHE)
 
 if(APPLE AND MACOS_APP_BUNDLE)
   install(TARGETS sqlux BUNDLE DESTINATION ${CMAKE_INSTALL_PREFIX})
