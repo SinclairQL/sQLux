@@ -1,7 +1,9 @@
 cmake_minimum_required(VERSION 3.30)
 
-option(LTO "Use LTO in compile" OFF)
 option(MACOS_APP_BUNDLE "Build a macOS sQLux.app bundle" OFF)
+
+include(FetchContent)
+include(CheckIPOSupported)
 
 if(APPLE)
   # Must be set before project(). arm64 requires macOS 11 or later anyway.
@@ -17,7 +19,6 @@ project(sqlux C)
 
 message(STATUS "Using toolchain file: ${CMAKE_TOOLCHAIN_FILE}.")
 
-include(FetchContent)
 FetchContent_Declare(
   args
   GIT_REPOSITORY https://github.com/dmulholl/args.git
@@ -37,63 +38,10 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(inih)
 
-set(CMAKE_C_FLAGS
-  "${CMAKE_C_FLAGS} -DLINUX -DUSE_IOSZ -DDO_GRAB \
-	-DNEWSERIAL -DSH_MEM -DXSCREEN \
-    -DEVM_SCR -D_GNU_SOURCE -DMOUSE -DQVFS -Wno-incompatible-pointer-types")
-
-if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
-  set(CMAKE_C_FLAGS
-    "${CMAKE_C_FLAGS} -DIPDEV -DSERIAL -DUX_WAIT -DNEWPTY"
-  )
-endif()
-
-if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -DIPDEV -DSERIAL -DUX_WAIT -DNEWPTY")
-endif()
-
-if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-  set(CMAKE_C_FLAGS
-    "${CMAKE_C_FLAGS} -DIPDEV -DNO_LOCK -DNO_FORK -D_POSIX -mwindows")
-endif()
-
-if(${CMAKE_BUILD_TYPE} MATCHES "Debug")
-  if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Og -gstabs")
-  else()
-    set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Og -ggdb -fsanitize=address")
-    set(CMAKE_EXE_LINKER_FLAGS
-      "${CMAKE_EXE_LINKER_FLAGS} -Ogdb -ggdb -fsanitize=address")
-  endif()
-elseif(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2")
-else()
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O3")
-endif()
+check_ipo_supported(RESULT ipo_supported OUTPUT ipo_error)
 
 find_package(Git)
-add_custom_target(
-  SubmarineGitVersion
-  COMMAND
-  ${CMAKE_COMMAND} -D GIT_EXECUTABLE=${GIT_EXECUTABLE} -D
-  INPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/version.c.in -D
-  OUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/version.c -D
-  CHANGELOG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md -P
-  ${CMAKE_CURRENT_SOURCE_DIR}/generate_version.cmake)
-
-if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
-  set(USE_FLAGS "-pthread -s USE_SDL=3 -s USE_PTHREADS=1")
-  set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 ${USE_FLAGS}")
-  set(CMAKE_EXE_LINKER_FLAGS
-    "${CMAKE_EXE_LINKER_FLAGS} ${USE_FLAGS} -s MAXIMUM_MEMORY=1GB -s ALLOW_MEMORY_GROWTH=1 -s PTHREAD_POOL_SIZE=2 -lidbfs.js --preload-file ${CMAKE_SOURCE_DIR}/sqlux_wasm.ini@./sqlux.ini --preload-file ${CMAKE_SOURCE_DIR}/roms/MIN198.rom@./roms/MIN198.rom --preload-file ${CMAKE_SOURCE_DIR}/roms/TK232.rom@./roms/TK232.rom --preload-file default_win1.win"
-  )
-  execute_process(COMMAND qltools ${CMAKE_CURRENT_BINARY_DIR}/default_win1.win
-    -fdd)
-  file(GLOB mdv1_files "${CMAKE_SOURCE_DIR}/mdv1/*")
-  execute_process(COMMAND qltools ${CMAKE_CURRENT_BINARY_DIR}/default_win1.win
-    -w ${mdv1_files})
-  configure_file(sqlux_wrapper_sample.html index.html COPYONLY)
-elseif(APPLE AND MACOS_APP_BUNDLE)
+if(APPLE AND MACOS_APP_BUNDLE)
   # Static SDL2 built from source for the bundle's architectures, so the
   # app does not depend on a Homebrew SDL2 at runtime
   include(ExternalProject)
@@ -130,8 +78,92 @@ elseif(APPLE AND MACOS_APP_BUNDLE)
 -weak_framework Metal;-weak_framework QuartzCore;\
 -weak_framework CoreHaptics")
   add_dependencies(SDL2::SDL2 sdl2)
-else()
-  find_package(SDL3 REQUIRED)
+elseif(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
+  find_package(SDL3)
+endif()
+
+add_compile_options(
+  -DLINUX
+  -DUSE_IOSZ
+  -DDO_GRAB
+  -DNEWSERIAL
+  -DSH_MEM
+  -DXSCREEN
+  -DEVM_SCR
+  -D_GNU_SOURCE
+  -DMOUSE
+  -DQVFS
+  -Wno-incompatible-pointer-types
+)
+
+if(${CMAKE_SYSTEM_NAME} MATCHES "Darwin")
+  add_compile_options(
+    -Wno-implicit-function-declaration
+    -DIPDEV
+    -DSERIAL
+    -DUX_WAIT
+    -DNEWPTY
+  )
+endif()
+
+if(${CMAKE_SYSTEM_NAME} MATCHES "Linux")
+  add_compile_options(
+    -DIPDEV
+    -DSERIAL
+    -DUX_WAIT
+    -DNEWPTY
+  )
+endif()
+
+if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
+  add_compile_options(
+    -DIPDEV
+    -DNO_LOCK
+    -DNO_FORK
+    -D_POSIX
+    -mwindows
+  )
+endif()
+
+# Use address sanitizer in Debug mode
+if(${CMAKE_BUILD_TYPE} MATCHES "Debug")
+  add_compile_options(-fsanitize=address)
+endif()
+
+add_custom_target(
+  SubmarineGitVersion
+  COMMAND
+  ${CMAKE_COMMAND} -D GIT_EXECUTABLE=${GIT_EXECUTABLE} -D
+  INPUT_FILE=${CMAKE_CURRENT_SOURCE_DIR}/version.c.in -D
+  OUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/version.c -D
+  CHANGELOG_FILE=${CMAKE_CURRENT_SOURCE_DIR}/CHANGELOG.md -P
+  ${CMAKE_CURRENT_SOURCE_DIR}/generate_version.cmake
+)
+
+add_custom_target(
+  GenerateDisk
+  COMMAND
+  qltools ${CMAKE_CURRENT_BINARY_DIR}/default_win1.win -fdd
+  COMMAND
+  qltools ${CMAKE_CURRENT_BINARY_DIR}/default_win1.win -w ${CMAKE_SOURCE_DIR}/examples/mdv1/BOOT
+)
+
+if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
+  add_compile_options(
+    -sUSE_SDL=3
+  )
+  add_link_options(
+    -sMAXIMUM_MEMORY=2GB
+    -sALLOW_MEMORY_GROWTH=1
+    -sPTHREAD_POOL_SIZE=10
+    -sUSE_SDL=3
+    -lidbfs.js
+    --preload-file=${CMAKE_SOURCE_DIR}/sqlux_wasm.ini@./sqlux.ini
+    --preload-file=${CMAKE_SOURCE_DIR}/roms/Minerva_1.98a1.bin@./roms/Minerva_1.98a1.bin
+    --preload-file=${CMAKE_SOURCE_DIR}/roms/TK232.rom@./roms/TK232.rom
+    --preload-file=default_win1.win@./local/win1.win
+  )
+  configure_file(sqlux_wrapper_sample.html index.html COPYONLY)
 endif()
 
 include_directories(
@@ -144,6 +176,17 @@ include_directories(
 
 add_executable(
   sqlux
+  ${CMAKE_CURRENT_BINARY_DIR}/version.c
+  ${args_SOURCE_DIR}/src/args.c
+  ${inih_SOURCE_DIR}/ini.c
+  ${sds_SOURCE_DIR}/sds.c
+  src/SDL3main.c
+  src/SDL3screen.c
+  src/emulator_init.c
+  src/emulator_options.c
+  src/macos_support.c
+  src/sqlux_hexdump.c
+  src/sqlux_windows.c
   Init.c
   QDisk.c
   QL_basext.c
@@ -157,30 +200,30 @@ add_executable(
   QL_screen.c
   QL_serial.c
   QL_sound.c
-  qsound.c
-  qimsi.c
-  qimi.c
-  ice.c
-  thor.c
-  mdv.c
-  mcs48.c
-  ipc.c
-  cycles68k.c
-  zx8301.c
   QLip.c
   QLserio.c
   QLtraps.c
   QVFS.c
-  src/SDL3screen.c
   Xscreen.c
+  cycles68k.c
   dummies.c
   general.c
+  ice.c
   iexl_general.c
   instructions_ao.c
   instructions_pz.c
+  ipc.c
+  mcs48.c
+  mdv.c
   memaccess.c
+  mmodes.c
   pty.c
+  qimi.c
+  qimsi.c
   qmtrap.c
+  qsound.c
+  sqlux_bdi.c
+  thor.c
   trace.c
   unixstuff.c
   util.c
@@ -188,18 +231,9 @@ add_executable(
   xc68.c
   xcodes.c
   xqlmouse.c
-  sqlux_bdi.c
-  mmodes.c
-  ${CMAKE_CURRENT_BINARY_DIR}/version.c
-  src/emulator_init.c
-  src/sqlux_windows.c
-  src/sqlux_hexdump.c
-  src/SDL3main.c
-  src/emulator_options.c
-  src/macos_support.c
-  ${sds_SOURCE_DIR}/sds.c
-  ${args_SOURCE_DIR}/src/args.c
-  ${inih_SOURCE_DIR}/ini.c)
+  zx8301.c
+)
+
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   set_source_files_properties(${args_SOURCE_DIR}/src/args.c
     PROPERTIES COMPILE_OPTIONS -Wno-discarded-qualifiers)
@@ -208,39 +242,35 @@ set_source_files_properties(${CMAKE_CURRENT_BINARY_DIR}/version.c
   PROPERTIES GENERATED TRUE)
 
 add_dependencies(sqlux SubmarineGitVersion)
+if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
+  add_dependencies(sqlux GenerateDisk)
+endif()
+
+if(ipo_supported)
+  # LTO breaks wasm build
+  if(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
+    message(STATUS "IPO / LTO enabled")
+    set_property(TARGET sqlux PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
+  else()
+    message(STATUS "IPO / LTO disabled on Emscripten")
+  endif()
+else()
+  message(STATUS "IPO / LTO not supported: <${ipo_error}>")
+endif()
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
   target_sources(sqlux PRIVATE sQLuxLogo.rc)
 endif()
+
 if(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
   target_sources(sqlux PRIVATE src/wasm_support.c)
 endif()
 
 if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-  target_link_libraries(
-    sqlux
-    -Wl,-Bstatic
-    -L/usr/local/${TOOLCHAIN_PREFIX}/lib
-    -L.
-    -lmingw32
-    -lSDL3
-    -lm
-    -lwsock32
-    -lwinmm
-    -lsetupapi
-    -limm32
-    -lversion
-    -liconv
-    -static-libgcc
-    -static-libstdc++)
+  target_link_libraries(sqlux SDL3::SDL3-static libssp.a libwsock32.a libwinpthread.a)
 elseif(${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
-  target_link_libraries(sqlux -lm)
-else()
-  target_link_libraries(sqlux SDL3::SDL3 -lm)
-endif()
-
-if(${CMAKE_SYSTEM_NAME} MATCHES "Windows")
-  target_link_libraries(sqlux -Wl,-Bstatic -lpthread -lssp -Wl,-Bdynamic)
+else ()
+  target_link_libraries(sqlux SDL3::SDL3 m)
 endif()
 
 if(APPLE)
@@ -305,11 +335,6 @@ if(APPLE AND MACOS_APP_BUNDLE)
       --sign "${SQLUX_CODESIGN_IDENTITY}" $<TARGET_BUNDLE_DIR:sqlux>
     VERBATIM)
 endif()
-
-if(LTO)
-  set_property(TARGET sqlux PROPERTY INTERPROCEDURAL_OPTIMIZATION TRUE)
-endif()
-
 
 if(APPLE AND MACOS_APP_BUNDLE)
   install(TARGETS sqlux BUNDLE DESTINATION ${CMAKE_INSTALL_PREFIX})
