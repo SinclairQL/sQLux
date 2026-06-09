@@ -1924,110 +1924,94 @@ static void QLProcessJoystickButton(Sint32 which, Sint16 button, Sint16 pressed)
 }
 #endif
 
-void QLSDLProcessEvents(void)
+int QLSDLProcessEvents(SDL_Event *event)
 {
-	SDL_Event event;
 	int keypressed;
 	int w, h;
 
-#if __EMSCRIPTEN__
-	if (!SDL_PollEvent(&event)) {
-		return;
-	}
-#else
-	while (1) {
-		// Blocking wait: without events the thread sleeps instead of
-		// spinning (polling SDL_PollEvent kept a whole core busy). Key
-		// events and the refresh request (SDL_EVENT_USER) wake it up at
-		// once; the timeout is only a safety net.
-		if (!SDL_WaitEventTimeout(&event, 10)) {
-			continue;
-		}
-#endif
-	switch (event.type) {
+	switch (event->type) {
 	case SDL_EVENT_KEY_DOWN:
-		QLSDProcessKey(event.key.key, event.key.scancode, 1);
+		QLSDProcessKey(event->key.key, event->key.scancode, 1);
 		break;
 	case SDL_EVENT_KEY_UP:
-		QLSDProcessKey(event.key.key, event.key.scancode, 0);
+		QLSDProcessKey(event->key.key, event->key.scancode, 0);
 		break;
 #ifndef SDL_JOYSTICK_DISABLED
 	case SDL_EVENT_JOYSTICK_AXIS_MOTION:
-		QLProcessJoystickAxis(event.jaxis.which, event.jaxis.axis,
-				      event.jaxis.value);
+		QLProcessJoystickAxis(event->jaxis.which, event->jaxis.axis,
+				      event->jaxis.value);
 
 		break;
 	case SDL_EVENT_JOYSTICK_BUTTON_DOWN:
-		QLProcessJoystickButton(event.jbutton.which,
-					event.jbutton.button, 1);
+		QLProcessJoystickButton(event->jbutton.which,
+					event->jbutton.button, 1);
 		break;
 	case SDL_EVENT_JOYSTICK_BUTTON_UP:
-		QLProcessJoystickButton(event.jbutton.which,
-					event.jbutton.button, 0);
+		QLProcessJoystickButton(event->jbutton.which,
+					event->jbutton.button, 0);
 		break;
 #endif
 	case SDL_EVENT_QUIT:
-		return;
+		return 0;
 		break;
 	case SDL_EVENT_MOUSE_MOTION:
 		if (qimsi_mapped)
-			qimsi_move((int)event.motion.xrel, (int)event.motion.yrel);
+			qimsi_move((int)event->motion.xrel, (int)event->motion.yrel);
 		else if (qimi_mapped)
-			qimi_move((int)event.motion.xrel, (int)event.motion.yrel);
+			qimi_move((int)event->motion.xrel, (int)event->motion.yrel);
 		else if (ice_mapped)
-			ice_move((int)event.motion.xrel, (int)event.motion.yrel);
+			ice_move((int)event->motion.xrel, (int)event->motion.yrel);
 		else if (thor_mapped)
-			thor_move((int)event.motion.xrel, (int)event.motion.yrel);
+			thor_move((int)event->motion.xrel, (int)event->motion.yrel);
 		else
-			QLProcessMouse((int)event.motion.x, (int)event.motion.y);
+			QLProcessMouse((int)event->motion.x, (int)event->motion.y);
 		//inside=1;
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		if (qimsi_mapped || qimi_mapped || ice_mapped ||
 		    thor_mapped)
-			QLQimsiButton(event.button.button, 1);
+			QLQimsiButton(event->button.button, 1);
 		else
-			QLButton(event.button.button, 1);
+			QLButton(event->button.button, 1);
 		break;
 	case SDL_EVENT_MOUSE_BUTTON_UP:
 		if (qimsi_mapped || qimi_mapped || ice_mapped ||
 		    thor_mapped)
-			QLQimsiButton(event.button.button, 0);
+			QLQimsiButton(event->button.button, 0);
 		else
-			QLButton(event.button.button, 0);
+			QLButton(event->button.button, 0);
 		break;
 	case SDL_EVENT_MOUSE_WHEEL:
 		if (qimsi_mapped)
-			qimsi_scroll(-(int)event.wheel.y);
+			qimsi_scroll(-(int)event->wheel.y);
 		break;
 	case SDL_EVENT_WINDOW_MOUSE_ENTER:
-		if (event.window.windowID == ql_windowid)
+		if (event->window.windowID == ql_windowid)
 			SDL_HideCursor();
 		break;
 	case SDL_EVENT_WINDOW_MOUSE_LEAVE:
-		if (event.window.windowID == ql_windowid)
+		if (event->window.windowID == ql_windowid)
 			SDL_ShowCursor();
 		break;
 	case SDL_EVENT_WINDOW_RESIZED:
 	case SDL_EVENT_WINDOW_EXPOSED:
-		if (event.window.windowID == ql_windowid)
+		if (event->window.windowID == ql_windowid)
 			QLSDLUpdateScreen();
 		break;
 	case SDL_EVENT_USER:
-		switch (event.user.code) {
+		switch (event->user.code) {
 		case USER_CODE_SCREENREFRESH:
 			QLSDLUpdateScreen();
 			break;
 		case USER_CODE_EMUEXIT:
-			return;
+			return 0;
 		}
 		break;
 	default:
 		break;
 	}
-#if !__EMSCRIPTEN__
-}
-#endif
+
+	return 1;
 }
 
 void QLSDLExit(void)

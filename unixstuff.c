@@ -380,13 +380,13 @@ extern uint64_t ql_cycles;
 // Returns the number of cycles consumed.
 extern uint64_t ql_snapshot_at;
 extern void QLSDLSnapshotLine(void);
-extern int speed;                 // defined below
+extern int uqlxSpeed;             // defined below
 
 static long idle_advance(long budget)
 {
 	long used = 0;
 
-	if (!speed && !mdv_is_selected())
+	if (!uqlxSpeed && !mdv_is_selected())
 		return 0;
 
 	while (used < budget) {
@@ -416,7 +416,7 @@ static long idle_advance(long budget)
 	return used;
 }
 
-int speed = 0;
+int uqlxSpeed = 0;
 
 /* Request from the keyboard (host thread), served by QLRun between two
  * instructions: F10 toggles between the configured speed and unlimited
@@ -451,7 +451,7 @@ int qdos_idle_request = 0;
  *                50.08 Hz), 0 when it can be called again at once;
  *   QLRunTick()  once that tick has arrived.
  *
- * QLRun() is the emulator thread: it blocks on the tick between the two.
+ * QLRun() runs one step and blocks on the tick if needed.
  */
 static int speed_cfg;           // speed restored by F10
 // Frame budget in 68008 clock cycles actually consumed (SPEED = 1 ->
@@ -465,9 +465,9 @@ static enum { TICK_NONE, TICK_SYNC, TICK_UNLIMITED } tick_wanted = TICK_NONE;
 
 void QLRunInit(void)
 {
-    speed = (int)(atof(emulatorOptionString("speed")) * 20.0);
-    speed_cfg = speed ? speed : 20;
-    frame_budget = zx8301_frame_budget(speed);
+    uqlxSpeed = (int)(atof(emulatorOptionString("speed")) * 20.0);
+    speed_cfg = uqlxSpeed ? uqlxSpeed : 20;
+    frame_budget = zx8301_frame_budget(uqlxSpeed);
     frame_start = ql_cycles;
     synced = false;
     tick_wanted = TICK_NONE;
@@ -484,11 +484,11 @@ int QLRunStep(void)
 
     if (SDL_GetAtomicInt(&speed_toggle_request)) {
         SDL_SetAtomicInt(&speed_toggle_request, 0);
-        speed = speed ? 0 : speed_cfg;
+        uqlxSpeed = uqlxSpeed ? 0 : speed_cfg;
         frame_start = ql_cycles;
         synced = false;
-        if (speed)
-            printf("SPEED = %g\n", speed / 20.0);
+        if (uqlxSpeed)
+            printf("SPEED = %g\n", uqlxSpeed / 20.0);
         else
             printf("SPEED = 0 (unlimited)\n");
         fflush(stdout);
@@ -502,18 +502,18 @@ int QLRunStep(void)
     // keys pressed during the wait enter the keyboard matrix there, so the
     // 8049 has scanned them when QDOS polls it in the interrupt, and what
     // they change is in the picture completed in this same go.
-    frame_budget = zx8301_frame_budget(speed);   // may be changed by emu_speed()
+    frame_budget = zx8301_frame_budget(uqlxSpeed);   // may be changed by emu_speed()
     uint64_t sync_point = frame_budget *
                           (zx8301_first_visible() + ZX_VISIBLE_LINES) /
                           zx8301_lines();
     // where the 68008 stops next: the wait, or the end of the frame
-    uint64_t limit = (speed && !synced) ? sync_point : frame_budget;
+    uint64_t limit = (uqlxSpeed && !synced) ? sync_point : frame_budget;
 
     // QDOS is idle (CPU_HOG = 0): the time up to there passes at once, as
     // for STOP, instead of sleeping with the emulated time stopped.
     if (qdos_idle_request) {
         qdos_idle_request = 0;
-        if (speed) {
+        if (uqlxSpeed) {
             long budget = (long)limit - (long)(ql_cycles - frame_start);
             if (budget > 0)
                 idle_advance(budget);
@@ -523,15 +523,15 @@ int QLRunStep(void)
     // The CPU is stopped: let time run up to there. If an interrupt is
     // raised meanwhile, the CPU wakes up immediately.
     if (stopped) {
-        long budget = speed ? (long)limit - (long)(ql_cycles - frame_start)
-                            : MDV_IDLE_TURBO_BUDGET;
+        long budget = uqlxSpeed ? (long)limit - (long)(ql_cycles - frame_start)
+                                : MDV_IDLE_TURBO_BUDGET;
         if (budget > 0)
             idle_advance(budget);
         if (!stopped)
             return 0;
     }
 
-    if (speed && sem50Hz) {
+    if (uqlxSpeed && sem50Hz) {
         uint64_t elapsed = ql_cycles - frame_start;
 
         if (!synced && elapsed >= sync_point) {
@@ -607,25 +607,21 @@ void QLRunTick(void)
     tick_wanted = TICK_NONE;
 }
 
-int QLRun(void *data)
+int QLRun(void)
 {
-    QLRunInit();
-
-    while (!QLdone) {
-        if (QLRunStep()) {
-            // Exactly when the SDL Timer triggers (50Hz stable).
-            if (sem50Hz) {
-                SDL_WaitSemaphore(sem50Hz);
-                while (SDL_TryWaitSemaphore(sem50Hz)) {
-                    // Consume accumulated ticks
-                }
-            } else {
-                // Fallback in case the semaphore is missing (should not
-                // happen)
-                SDL_Delay(20);
+    if (QLRunStep()) {
+        // Exactly when the SDL Timer triggers (50Hz stable).
+        if (sem50Hz) {
+            SDL_WaitSemaphore(sem50Hz);
+            while (SDL_TryWaitSemaphore(sem50Hz)) {
+                // Consume accumulated ticks
             }
-            QLRunTick();
+        } else {
+            // Fallback in case the semaphore is missing (should not
+            // happen)
+            SDL_Delay(20);
         }
+        QLRunTick();
     }
 
     return 0;
