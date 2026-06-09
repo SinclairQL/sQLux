@@ -36,7 +36,7 @@ void debug(char *);
 void debug2(char *, long);
 
 extern void vmMarkScreen(uw32 /*addr*/);
-extern int speed;                              // unixstuff.c
+extern int uqlxSpeed;                          // unixstuff.c
 extern uint64_t ql_cycles;                     // iexl_general.c
 
 #ifdef DEBUG
@@ -354,7 +354,7 @@ void FrameInt(void)
 	// copied at once.
 	extern void QLSDLFrameStart(uint64_t now, uint64_t frame_len);
 	extern uint64_t ql_frame_origin;        // unixstuff.c
-	uint64_t frame_cycles = speed ? zx8301_frame_budget(speed) : 0;
+	uint64_t frame_cycles = uqlxSpeed ? zx8301_frame_budget(uqlxSpeed) : 0;
 	// The frame of the ZX8301 begins at its exact cycle, not at the end
 	// of the instruction that was running (up to a hundred cycles or so
 	// later, and different in every frame): otherwise its lines and its
@@ -362,10 +362,10 @@ void FrameInt(void)
 	// which on a QL they never do. Only the interrupt waits for the end
 	// of the instruction.
 	uint64_t origin = ql_cycles;
-	if (speed && ql_frame_origin <= ql_cycles &&
+	if (uqlxSpeed && ql_frame_origin <= ql_cycles &&
 	    ql_cycles - ql_frame_origin <= zx8301_speed_unit())
 		origin = ql_frame_origin;
-	zx8301_frame(origin, speed);
+	zx8301_frame(origin, uqlxSpeed);
 	ipc_lle_frame(frame_cycles, zx8301_frame_cycles());
 	QLSDLFrameStart(origin, frame_cycles);
 }

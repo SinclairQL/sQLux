@@ -529,7 +529,7 @@ void ExecuteLoop(void)  /* fetch and dispatch loop */
    * 68008 has executed all its cycles; firing the frame interrupt here, when
    * the host tick arrives, would cut the frame short. Only at unlimited speed
    * is the host tick the time reference. */
-  if (!speed && SDL_GetAtomicInt(&doPoll)) dosignal();
+  if (!uqlxSpeed && SDL_GetAtomicInt(&doPoll)) dosignal();
 
   if(extraFlag)
     {
