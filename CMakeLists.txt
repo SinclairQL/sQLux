@@ -257,6 +257,7 @@ if(SDL2_LIBRARIES)
       -lsetupapi
       -limm32
       -lversion
+      -liconv
       -static-libgcc
       -static-libstdc++)
   else()
