@@ -122,6 +122,17 @@ int ip_open(int id, void **priv)
 		if ((fd = socket(domain, proto, 0)) != -1) {
 			cnstatus = -2; /* no connection yet*/
 
+#ifdef __WIN32__
+			iResult = ioctlsocket(fd, FIONBIO, &iMode);
+			if (iResult != NO_ERROR)
+				printf("ioctlsocket failed with error: %ld\n",
+				       iResult);
+#else
+			if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1) {
+				perror("fcntl(fd, F_SETFL, O_NONBLOCK) failed with error");
+			}
+#endif
+
 			if (reg[3] && host && aport) {
 				struct hostent *h;
 				struct servent *s;
@@ -154,14 +165,6 @@ int ip_open(int id, void **priv)
 
 							cnstatus =
 								0; /* connection complete */
-#ifdef __WIN32__
-							iResult = ioctlsocket(
-								fd, FIONBIO,
-								&iMode);
-							if (iResult != NO_ERROR)
-								printf("ioctlsocket failed with error: %ld\n",
-								       iResult);
-#endif
 						}
 						if (rv < 0 && reg[3] == 1 &&
 						    errno == EINTR) {
