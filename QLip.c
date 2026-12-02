@@ -60,9 +60,35 @@ static open_arg ip_par[2];
 #ifdef __WIN32__
 int ws2_init = 0;
 WSADATA wsaData;
-#else
-#define SOCKET int
 #endif
+
+static int ip_map_socket_error(void)
+{
+#ifdef __WIN32__
+	errno = WSAGetLastError();
+#endif
+	return qmaperr();
+}
+
+static void ip_close_socket(ip_socket_t fd)
+{
+#ifdef __WIN32__
+	closesocket(fd);
+#else
+	close(fd);
+#endif
+}
+
+static int ip_set_nonblocking(ip_socket_t fd)
+{
+#ifdef __WIN32__
+	u_long enabled = 1;
+	return ioctlsocket(fd, FIONBIO, &enabled);
+#else
+	int flags = fcntl(fd, F_GETFL);
+	return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+#endif
+}
 
 int ip_init(int idx, void *p)
 {
@@ -94,18 +120,16 @@ extern char *a0addr(Cond check);
 int ip_open(int id, void **priv)
 {
 	int qerr = 0;
-	int fd, rv = -1;
+	ip_socket_t fd = (ip_socket_t)-1;
+	int rv;
 	char *host = NULL;
 	char *aport = NULL;
 	u_short port = 0;
-	struct sockaddr_in name;
+	struct sockaddr_in name = { 0 };
 	int cnstatus = 0;
 	static const char *dnms[] = { "tcp,", "udp", "uxs", "uxd", "sck", NULL };
 	const char **dp;
 	short dindx;
-#ifdef __WIN32__
-	u_long iMode = 1;
-#endif
 
 	host = ip_par[0].s;
 	aport = ip_par[1].s;
@@ -119,15 +143,23 @@ int ip_open(int id, void **priv)
 		int proto = (dindx & 1) ? SOCK_DGRAM : SOCK_STREAM;
 		int domain = (dindx < 2) ? AF_INET : AF_UNIX;
 		/* Just use 0 for protocol, like GNU tell us */
-		if ((fd = socket(domain, proto, 0)) != -1) {
-			cnstatus = -2; /* no connection yet*/
+		fd = socket(domain, proto, 0);
+		if (fd == (ip_socket_t)-1)
+			qerr = ip_map_socket_error();
+		else if (ip_set_nonblocking(fd) < 0)
+			qerr = ip_map_socket_error();
+		else {
+			cnstatus = -2; /* no connection yet */
 
 			if (reg[3] && host && aport) {
 				struct hostent *h;
 				struct servent *s;
 
 				if ((h = gethostbyname(host)) != NULL) {
-					int (*func)(SOCKET socket, const struct sockaddr *address, socklen_t address_len);
+					int (*func)(
+						ip_socket_t socket,
+						const struct sockaddr *address,
+						socklen_t address_len);
 
 					s = getservbyname(aport, (dindx & 1) ?
 									 "udp" :
@@ -143,42 +175,32 @@ int ip_open(int id, void **priv)
 						name.sin_addr =
 							*((struct in_addr *)
 								  h->h_addr);
-						rv = (func)(
-							fd,
-							(struct sockaddr *)&name,
-							sizeof(struct sockaddr_in));
+						rv = (func)(fd,
+							    (struct sockaddr
+								     *)&name,
+							    sizeof(struct sockaddr_in));
 						/*printf("connect, result %d, errno %d, status %d\n",rv,errno,cnstatus);*/
 						/*if (rv<0) perror("connect/bind problem");*/
-						if (rv == 0) {
-							int iResult;
-
-							cnstatus =
-								0; /* connection complete */
-#ifdef __WIN32__
-							iResult = ioctlsocket(
-								fd, FIONBIO,
-								&iMode);
-							if (iResult != NO_ERROR)
-								printf("ioctlsocket failed with error: %ld\n",
-								       iResult);
-#endif
-						}
-						if (rv < 0 && reg[3] == 1 &&
-						    errno == EINTR) {
+						if (rv == 0)
+							cnstatus = 0;
+						else
+							qerr = ip_map_socket_error();
+						if (reg[3] == 1 &&
+						    qerr == QERR_NC) {
 							cnstatus = -1;
-							rv = 0;
+							qerr = 0;
 						}
-						/*printf("\t\t res %d, status %d\n",rv,cnstatus);*/
 					} else
-						rv = -1;
-				}
-				if (h == NULL || rv == -1) {
-					qerr = qmaperr();
-					close(fd);
+						qerr = QERR_BP;
+				} else {
+#ifdef __WIN32__
+					qerr = ip_map_socket_error();
+#else
+					qerr = QERR_NF;
+#endif
 				}
 			}
-		} else
-			qerr = qmaperr();
+		}
 
 	} else if (dindx == 4) {
 		if (reg[3] > 4) {
@@ -201,16 +223,10 @@ int ip_open(int id, void **priv)
 			fd = accept(ip->sock, (struct sockaddr *)&name, &nlen);
 
 			aReg[0] = a0;
-			if (fd > 0) {
-				qerr = 0;
-				cnstatus =
-					0; /* accept doesn't support async mode ...*/
-			} else
-				qerr = qmaperr();
-		} else {
-			qerr = 0;
-			fd = -1;
+			if (fd == (ip_socket_t)-1 || ip_set_nonblocking(fd) < 0)
+				qerr = ip_map_socket_error();
 		}
+
 	} else
 		qerr = QERR_BP;
 
@@ -221,52 +237,37 @@ int ip_open(int id, void **priv)
 		((ipdev_t *)(*priv))->status = cnstatus;
 		((ipdev_t *)(*priv))->lerrno = 0;
 	} else {
+		if (fd != (ip_socket_t)-1)
+			ip_close_socket(fd);
 		reg[0] = qerr;
 		*priv = NULL;
 	}
 	return qerr;
 }
 
-void static check_status(ipdev_t *s)
+static int check_status(ipdev_t *ip)
 {
-	struct timeval tv;
-	fd_set wfd, errfd;
-	int res;
-#ifdef __WIN32__
-	DWORD werrno;
-#endif
+	if (ip->status != -1)
+		return 0;
+	if (!check_pend(ip->sock, SLC_WRITE) && !check_pend(ip->sock, SLC_ERR))
+		return QERR_NC;
 
-	/*printf("calling check_status, status %d\n",s->status);*/
+	int error;
+	socklen_t size = sizeof(error);
+	if (getsockopt(ip->sock, SOL_SOCKET, SO_ERROR, (char *)&error, &size) <
+	    0)
+		return ip_map_socket_error();
 
-	if (s->status == -1) {
-		if (check_pend(s->sock, SLC_WRITE) > 0)
-			s->status = 0;
-		else if (check_pend(s->sock, SLC_ERR) > 0) {
-			socklen_t e = sizeof(errno);
+	ip->status = error ? -2 : 0;
+	if (!error)
+		return 0;
 
-			s->status = -2;
-			perror("asynchronous connect ");
-#ifndef __WIN32__
-			printf("getsockopt res %d\n",
-			       getsockopt(s->sock, SOL_SOCKET, SO_ERROR, &errno,
-					  &e));
-#else
-			printf("getsockopt res %d\n",
-			       getsockopt(s->sock, SOL_SOCKET, SO_ERROR,
-					  (char *)&werrno, &e));
-			errno = werrno;
-#endif
-		}
-
-		/*printf("check_status returns, status %d\n",s->status);*/
-	}
+	errno = error;
+	return qmaperr();
 }
 
 int ip_pend(ipdev_t *p)
 {
-	if (p->status == -1)
-		check_status(p);
-
 	switch (p->status) {
 	case 0:
 	case -2:
@@ -285,32 +286,12 @@ int ip_pend(ipdev_t *p)
 
 static int ip_read(ipdev_t *sd, void *buf, int pno)
 {
-	long count = pno;
-	long ci;
-	long res;
-	char *c;
-#ifdef __WIN32__
-	int iError;
-#endif
-	ci = 0;
-	c = buf;
-
 #ifndef __WIN32__
-	res = recv(sd->sock, buf, pno, MSG_DONTWAIT);
+	int res = recv(sd->sock, buf, pno, MSG_DONTWAIT);
 #else
-	res = recv(sd->sock, buf, pno, 0);
-	if (res == SOCKET_ERROR) {
-		iError = WSAGetLastError();
-		if (iError == WSAEWOULDBLOCK) {
-			res = -1;
-			errno = EAGAIN;
-		}
-	}
+	int res = recv(sd->sock, buf, pno, 0);
 #endif
-
-	if (res < 0)
-		res = qmaperr();
-	return res;
+	return res < 0 ? ip_map_socket_error() : res;
 }
 
 static int ip_write(ipdev_t *sd, void *buf, int pno)
@@ -330,12 +311,13 @@ static int ip_write(ipdev_t *sd, void *buf, int pno)
 	/*printf("write res %d\n",res);*/
 	/*if (res<0) perror("write");  */
 	if (res < 0)
-		res = qmaperr();
+		res = ip_map_socket_error();
 	return res;
 #endif
 }
 
-#define QERRNO(__qerr, __res) __qerr = (__res < 0) ? qmaperr() : __res
+#define QERRNO(__qerr, __res)                                                  \
+	__qerr = (__res < 0) ? ip_map_socket_error() : __res
 
 void net_convert(struct netent *h1, struct netent *h2)
 {
@@ -523,7 +505,7 @@ void host_convert(struct hostent *h1, struct ql_hostent *h2)
 	w32 hql;
 	int tmp;
 
-	assert (sizeof(struct ql_hostent) == 20);
+	assert(sizeof(struct ql_hostent) == 20);
 
 	h = (char *)h2 + sizeof(struct ql_hostent); /* start of free space */
 	hql = (uintptr_t)h - (uintptr_t)memBase; /* address in QDOS */
@@ -929,8 +911,6 @@ static int ip_recv(ipdev_t *p, void *buf, long blen, int flag,
 		res = recvfrom(p->sock, buf, blen, flag, from, flen);
 	} else {
 		res = recv(p->sock, buf, blen, flag);
-		if (res == -1)
-			strerror(errno);
 	}
 	QERRNO(qerr, res);
 	return qerr;
@@ -1018,19 +998,18 @@ static int ip_bind(ipdev_t *ip, struct sockaddr *sa, int len)
 
 static int ip_connect(ipdev_t *ip, struct sockaddr *sa, int len)
 {
-	int res, qerr;
+	int res, qerr = 0;
 
 	if (ip->status == 0)
 		return QERR_IU; /* already connected */
 
 	res = connect(ip->sock, sa, len);
 	if (res < 0) {
-		if (errno == EINTR || errno == EINPROGRESS ||
-		    errno == EALREADY) {
-			res = 0;
+		qerr = ip_map_socket_error();
+		if (qerr == QERR_NC) {
+			qerr = 0;
 			ip->status = -1; /* there is hope ...*/
 		} else {
-			perror("ip_connect");
 			ip->status = -2; /* hopeless  */
 		}
 	} else
@@ -1038,7 +1017,6 @@ static int ip_connect(ipdev_t *ip, struct sockaddr *sa, int len)
 
 	/*printf("ip_connect: status %d\n",ip->status);*/
 
-	QERRNO(qerr, res);
 	return qerr;
 }
 
@@ -1066,31 +1044,33 @@ static int endianise(int optname, void *optval)
 static int ip_getsockopt(ipdev_t *ip, int level, int optname, void *optval,
 			 socklen_t *olen)
 {
-	int res, qerr;
+	int res;
 	xso_q2x(level, optname, optval, 0);
 	res = getsockopt(ip->sock, level, optname, optval, olen);
+	if (res < 0)
+		return ip_map_socket_error();
 	xso_x2q(level, optname, optval, *olen);
 	if (endianise(optname, optval))
 		return -1;
-	QERRNO(qerr, res);
-	return qerr;
+	return res;
 }
 
 static int ip_setsockopt(ipdev_t *ip, int level, int optname, void *optval,
 			 socklen_t len)
 {
-	int res, qerr;
+	int res;
 	int one = 1;
 
 	if (endianise(optname, optval))
 		return -1;
 	xso_q2x(level, optname, optval, len);
 	res = setsockopt(ip->sock, level, optname, optval, len);
+	if (res < 0)
+		return ip_map_socket_error();
 	xso_x2q(level, optname, optval, len);
 	if (endianise(optname, optval))
 		return -1;
-	QERRNO(qerr, res);
-	return qerr;
+	return res;
 }
 
 static int ip_getsockname(ipdev_t *ip, struct sockaddr *sa, socklen_t *len)
@@ -1121,7 +1101,8 @@ static int ip_shutdown(ipdev_t *ip, int how)
 	return qerr;
 }
 
-struct sockaddr *setsockaddr(ipdev_t *priv, long qladdr, struct sockaddr_in *sin)
+struct sockaddr *setsockaddr(ipdev_t *priv, long qladdr,
+			     struct sockaddr_in *sin)
 {
 	struct ql_sockaddr *qlsa;
 	struct ql_sockaddr_in *qlsin;
@@ -1167,18 +1148,20 @@ void ip_io(int id, void *p)
 	w32 params;
 	w32 qaddr;
 	socklen_t len;
-	struct sockaddr_in ip_sockaddr = {0};
+	struct sockaddr_in ip_sockaddr = { 0 };
 
 	len = (reg[1]) ? reg[1] : sizeof(struct sockaddr_in);
 	count = reg[2];
 
 	/*printf("ip_io: op %d\n",op);*/
 
-	if (priv->status == -1)
-		check_status(priv);
-	if (priv->status == -1) {
-		reg[0] = QERR_NC;
-		return;
+	if (op != IP_ERRNO && priv->status == -1) {
+		res = check_status(priv);
+		if (res < 0) {
+			*reg = res;
+			priv->lerrno = res == QERR_NC ? 0 : c68err(errno);
+			return;
+		}
 	}
 
 	switch (op) {
@@ -1398,12 +1381,17 @@ void ip_io(int id, void *p)
 #endif
 	case IP_RECVFM:
 		params = aReg[2];
-		len = ReadLong(params + 4);
+		len = sizeof(struct sockaddr);
 		sa = setsockaddr(priv, ReadLong(params), &ip_sockaddr);
-		*reg = ip_recv(priv, (Ptr)memBase + aReg[1], count, reg[1], sa,
-			       &len);
+		res = ip_recv(priv, (Ptr)memBase + aReg[1], count, reg[1], sa,
+			      &len);
 		resetsockaddr(priv, sa);
-		reg[1] = len;
+
+		if (res >= 0) {
+			reg[1] = res;
+			*reg = 0;
+		} else
+			*reg = res;
 		break;
 	case IP_GETOPT:
 		len = reg[1];
@@ -1416,7 +1404,7 @@ void ip_io(int id, void *p)
 				     (Ptr)memBase + aReg[1], reg[1]);
 		break;
 	case IP_SHUTDWN:
-		ip_shutdown(priv, reg[1]);
+		*reg = ip_shutdown(priv, reg[1]);
 		break;
 	case IP_ERRNO:
 		*reg = 0;
@@ -1436,7 +1424,8 @@ void ip_close(int id, void *p)
 {
 	ipdev_t *priv = p;
 
-	close(priv->sock);
+	if (priv->sock != (ip_socket_t)-1)
+		ip_close_socket(priv->sock);
 	free(priv);
 }
 

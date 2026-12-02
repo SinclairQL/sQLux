@@ -14,6 +14,13 @@
 #include <string.h>
 #include <dirent.h>
 
+#if defined(__WIN32__) && defined(IPDEV)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#endif
+
 #include "QL.h"
 #include "xcodes.h"
 
@@ -986,9 +993,56 @@ void io_handle(int (*io_read)(void *p, void *buf, int len),
 #endif
 }
 
+#if defined(__WIN32__) && defined(IPDEV)
+static int winsock_errno(int error)
+{
+	switch (error) {
+	case WSAEWOULDBLOCK: return EAGAIN;
+	case WSA_NOT_ENOUGH_MEMORY: return ENOMEM;
+	case WSAHOST_NOT_FOUND:
+	case WSANO_DATA: return ENOENT;
+	case WSATRY_AGAIN: return EAGAIN;
+	case WSAEINTR: return EINTR;
+	case WSAEBADF: return EBADF;
+	case WSAEACCES: return EACCES;
+	case WSAEFAULT: return EFAULT;
+	case WSAEINVAL: return EINVAL;
+	case WSAEMFILE: return EMFILE;
+	case WSAEINPROGRESS: return EINPROGRESS;
+	case WSAEALREADY: return EALREADY;
+	case WSAENOTSOCK: return ENOTSOCK;
+	case WSAEDESTADDRREQ: return EDESTADDRREQ;
+	case WSAEMSGSIZE: return EMSGSIZE;
+	case WSAEPROTOTYPE: return EPROTOTYPE;
+	case WSAENOPROTOOPT: return ENOPROTOOPT;
+	case WSAEPROTONOSUPPORT: return EPROTONOSUPPORT;
+	case WSAEOPNOTSUPP: return EOPNOTSUPP;
+	case WSAEAFNOSUPPORT: return EAFNOSUPPORT;
+	case WSAEADDRINUSE: return EADDRINUSE;
+	case WSAEADDRNOTAVAIL: return EADDRNOTAVAIL;
+	case WSAENETDOWN: return ENETDOWN;
+	case WSAENETUNREACH: return ENETUNREACH;
+	case WSAENETRESET: return ENETRESET;
+	case WSAECONNABORTED: return ECONNABORTED;
+	case WSAECONNRESET: return ECONNRESET;
+	case WSAENOBUFS: return ENOBUFS;
+	case WSAEISCONN: return EISCONN;
+	case WSAENOTCONN: return ENOTCONN;
+	case WSAETIMEDOUT: return ETIMEDOUT;
+	case WSAECONNREFUSED: return ECONNREFUSED;
+	case WSAEHOSTUNREACH: return EHOSTUNREACH;
+	default: return error;
+	}
+}
+#endif
+
 /* returns (where possible) appropriate QDOS error based on errno value*/
 int qmaperr(void)
 {
+#if defined(__WIN32__) && defined(IPDEV)
+	/* Keep errno usable by callers that also report C68 errors. */
+	errno = winsock_errno(errno);
+#endif
 	switch (errno) {
 	case EPERM:
 		return QERR_RO;
@@ -1000,9 +1054,11 @@ int qmaperr(void)
 		return QERR_BJ;
 	case EINTR:
 		return QERR_NC;
-#if 0
-    case EWOULDBLOCK : return QERR_NC;
+#if EWOULDBLOCK != EAGAIN
+	case EWOULDBLOCK:
 #endif
+	case EINPROGRESS:
+	case EALREADY:
 	case EAGAIN:
 		return QERR_NC;
 	case EBADF:
@@ -1013,6 +1069,26 @@ int qmaperr(void)
 		return QERR_RO;
 	case EEXIST:
 		return QERR_EX;
+	case EADDRINUSE:
+	case EISCONN:
+		return QERR_IU;
+	case ENOTCONN:
+	case ENOTSOCK:
+		return QERR_NO;
+	case ENOBUFS:
+		return QERR_OM;
+	case EMSGSIZE:
+		return QERR_BF;
+	case ENETDOWN:
+	case ENETUNREACH:
+	case ENETRESET:
+	case ECONNABORTED:
+	case ECONNRESET:
+	case ECONNREFUSED:
+	case EHOSTUNREACH:
+	case ETIMEDOUT:
+		return QERR_TE;
+	case EFAULT:
 	case EINVAL:
 		return QERR_BP;
 	case ESPIPE:

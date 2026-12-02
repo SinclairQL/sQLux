@@ -63,9 +63,8 @@ creates a socket of requested type/protocol.
 `TCP` and `UDP`. `host` and `port` must be specified. Opens a
 connection `TCP`, or sets peer address for `UDP` sockets
 
-returns without error if connection can't be completed within
-1-2/50s, internally the connection buildup continues. Every i/o
-operation will be blocked until the connection succeeds or fails.
+A TCP open can return successfully while the connection is still in
+progress. Data I/O returns ERR.NC while the connection is pending.
 
 `D3=2`
 
@@ -76,7 +75,8 @@ for accepting incoming connections
 
 `SCK` only. accept connection for socket specified by `channel_id`
 
-returns error if can't complete immediately.
+Accept returns ERR.NC if no connection is ready. Accepted sockets are
+non-blocking.
 
 ---
 
@@ -324,9 +324,9 @@ Provides connect(2) functionality
   TCP: opens connection
   UDP: (re)sets peer address
 
-  regardless of the timeout specified, the socket will remain
-  blocked (any IO will timeout or be delayed) until the connection
-  buildup succeeded or failed.
+  Socket I/O is non-blocking regardless of the timeout specified.
+  Operations that would block return ERR.NC. Host and service name
+  lookups are synchronous.
 
 
 IP_FCNTL
@@ -505,10 +505,8 @@ Provides recvfrom(2) functionality
 
     Output
 
-    D0 = result
-        +ve => number of bytes sent
-        -ve => error code
-    D1 = size of returned struct sockaddr
+    D0 = result code
+    D1 = bytes written
 ```
 
 ---
