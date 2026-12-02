@@ -125,7 +125,7 @@ int ip_open(int id, void **priv)
 	char *host = NULL;
 	char *aport = NULL;
 	u_short port = 0;
-	struct sockaddr_in name = {0};
+	struct sockaddr_in name = { 0 };
 	int cnstatus = 0;
 	static const char *dnms[] = { "tcp,", "udp", "uxs", "uxd", "sck", NULL };
 	const char **dp;
@@ -156,7 +156,10 @@ int ip_open(int id, void **priv)
 				struct servent *s;
 
 				if ((h = gethostbyname(host)) != NULL) {
-					int (*func)(ip_socket_t socket, const struct sockaddr *address, socklen_t address_len);
+					int (*func)(
+						ip_socket_t socket,
+						const struct sockaddr *address,
+						socklen_t address_len);
 
 					s = getservbyname(aport, (dindx & 1) ?
 									 "udp" :
@@ -172,17 +175,18 @@ int ip_open(int id, void **priv)
 						name.sin_addr =
 							*((struct in_addr *)
 								  h->h_addr);
-						rv = (func)(
-							fd,
-							(struct sockaddr *)&name,
-							sizeof(struct sockaddr_in));
+						rv = (func)(fd,
+							    (struct sockaddr
+								     *)&name,
+							    sizeof(struct sockaddr_in));
 						/*printf("connect, result %d, errno %d, status %d\n",rv,errno,cnstatus);*/
 						/*if (rv<0) perror("connect/bind problem");*/
 						if (rv == 0)
 							cnstatus = 0;
 						else
 							qerr = ip_map_socket_error();
-						if (reg[3] == 1 && qerr == QERR_NC) {
+						if (reg[3] == 1 &&
+						    qerr == QERR_NC) {
 							cnstatus = -1;
 							qerr = 0;
 						}
@@ -250,7 +254,8 @@ static int check_status(ipdev_t *ip)
 
 	int error;
 	socklen_t size = sizeof(error);
-	if (getsockopt(ip->sock, SOL_SOCKET, SO_ERROR, (char *)&error, &size) < 0)
+	if (getsockopt(ip->sock, SOL_SOCKET, SO_ERROR, (char *)&error, &size) <
+	    0)
 		return ip_map_socket_error();
 
 	ip->status = error ? -2 : 0;
@@ -311,7 +316,8 @@ static int ip_write(ipdev_t *sd, void *buf, int pno)
 #endif
 }
 
-#define QERRNO(__qerr, __res) __qerr = (__res < 0) ? ip_map_socket_error() : __res
+#define QERRNO(__qerr, __res)                                                  \
+	__qerr = (__res < 0) ? ip_map_socket_error() : __res
 
 void net_convert(struct netent *h1, struct netent *h2)
 {
@@ -499,7 +505,7 @@ void host_convert(struct hostent *h1, struct ql_hostent *h2)
 	w32 hql;
 	int tmp;
 
-	assert (sizeof(struct ql_hostent) == 20);
+	assert(sizeof(struct ql_hostent) == 20);
 
 	h = (char *)h2 + sizeof(struct ql_hostent); /* start of free space */
 	hql = (uintptr_t)h - (uintptr_t)memBase; /* address in QDOS */
@@ -1095,7 +1101,8 @@ static int ip_shutdown(ipdev_t *ip, int how)
 	return qerr;
 }
 
-struct sockaddr *setsockaddr(ipdev_t *priv, long qladdr, struct sockaddr_in *sin)
+struct sockaddr *setsockaddr(ipdev_t *priv, long qladdr,
+			     struct sockaddr_in *sin)
 {
 	struct ql_sockaddr *qlsa;
 	struct ql_sockaddr_in *qlsin;
@@ -1141,7 +1148,7 @@ void ip_io(int id, void *p)
 	w32 params;
 	w32 qaddr;
 	socklen_t len;
-	struct sockaddr_in ip_sockaddr = {0};
+	struct sockaddr_in ip_sockaddr = { 0 };
 
 	len = (reg[1]) ? reg[1] : sizeof(struct sockaddr_in);
 	count = reg[2];
@@ -1374,12 +1381,17 @@ void ip_io(int id, void *p)
 #endif
 	case IP_RECVFM:
 		params = aReg[2];
-		len = ReadLong(params + 4);
+		len = sizeof(struct sockaddr);
 		sa = setsockaddr(priv, ReadLong(params), &ip_sockaddr);
-		*reg = ip_recv(priv, (Ptr)memBase + aReg[1], count, reg[1], sa,
-			       &len);
+		res = ip_recv(priv, (Ptr)memBase + aReg[1], count, reg[1], sa,
+			      &len);
 		resetsockaddr(priv, sa);
-		reg[1] = len;
+
+		if (res >= 0) {
+			reg[1] = res;
+			*reg = 0;
+		} else
+			*reg = res;
 		break;
 	case IP_GETOPT:
 		len = reg[1];

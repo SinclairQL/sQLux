@@ -505,10 +505,8 @@ Provides recvfrom(2) functionality
 
     Output
 
-    D0 = result
-        +ve => number of bytes sent
-        -ve => error code
-    D1 = size of returned struct sockaddr
+    D0 = result code
+    D1 = bytes written
 ```
 
 ---
