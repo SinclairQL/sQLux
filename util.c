@@ -41,7 +41,11 @@
 #include "util.h"
 
 
-int check_pend(int fd,int mode)
+#ifdef __WIN32__
+int check_pend(uintptr_t fd, int mode)
+#else
+int check_pend(int fd, int mode)
+#endif
 {
   struct timeval tv;
   fd_set wfd,errfd,rfd,*xx;
@@ -69,10 +73,17 @@ int check_pend(int fd,int mode)
   FD_ZERO(&rfd);
   /*FD_ZERO(&xfd);*/
 
+#ifdef __WIN32__
+  if (fd == INVALID_SOCKET)
+    return 0;
   FD_SET(fd,xx);
-
-
+  res=select(0,&rfd,&wfd,&errfd,&tv);
+#else
+  if (fd < 0 || fd >= FD_SETSIZE)
+    return 0;
+  FD_SET(fd,xx);
   res=select(fd+1,&rfd,&wfd,&errfd,&tv);
+#endif
   /*printf("select returns %d, rfds %d wfds %d, errfds %d\n",res,rfd,wfd,errfd);*/
 
   if (res<0) return 0;
