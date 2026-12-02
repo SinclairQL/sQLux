@@ -12,16 +12,18 @@
 
 #ifdef __WIN32__
 #include <winsock2.h>
+typedef SOCKET ip_socket_t;
 #else
 #include <sys/types.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+typedef int ip_socket_t;
 #endif
 
 typedef struct {
 	int status; /* 0 OK, -1 check connection(async), -2 error */
 	int lerrno;
-	int sock;
+	ip_socket_t sock;
 	struct sockaddr_in name;
 } ipdev_t;
 

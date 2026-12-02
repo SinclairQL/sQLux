@@ -60,8 +60,6 @@ static open_arg ip_par[2];
 #ifdef __WIN32__
 int ws2_init = 0;
 WSADATA wsaData;
-#else
-#define SOCKET int
 #endif
 
 static int ip_map_socket_error(void)
@@ -70,6 +68,26 @@ static int ip_map_socket_error(void)
 	errno = WSAGetLastError();
 #endif
 	return qmaperr();
+}
+
+static void ip_close_socket(ip_socket_t fd)
+{
+#ifdef __WIN32__
+	closesocket(fd);
+#else
+	close(fd);
+#endif
+}
+
+static int ip_set_nonblocking(ip_socket_t fd)
+{
+#ifdef __WIN32__
+	u_long enabled = 1;
+	return ioctlsocket(fd, FIONBIO, &enabled);
+#else
+	int flags = fcntl(fd, F_GETFL);
+	return flags < 0 ? -1 : fcntl(fd, F_SETFL, flags | O_NONBLOCK);
+#endif
 }
 
 int ip_init(int idx, void *p)
@@ -102,19 +120,16 @@ extern char *a0addr(Cond check);
 int ip_open(int id, void **priv)
 {
 	int qerr = 0;
-	int fd, rv = -1;
+	ip_socket_t fd = (ip_socket_t)-1;
+	int rv;
 	char *host = NULL;
 	char *aport = NULL;
 	u_short port = 0;
-	struct sockaddr_in name;
+	struct sockaddr_in name = {0};
 	int cnstatus = 0;
 	static const char *dnms[] = { "tcp,", "udp", "uxs", "uxd", "sck", NULL };
 	const char **dp;
 	short dindx;
-#ifdef __WIN32__
-	u_long iMode = 1;
-	int iResult;
-#endif
 
 	host = ip_par[0].s;
 	aport = ip_par[1].s;
@@ -128,26 +143,20 @@ int ip_open(int id, void **priv)
 		int proto = (dindx & 1) ? SOCK_DGRAM : SOCK_STREAM;
 		int domain = (dindx < 2) ? AF_INET : AF_UNIX;
 		/* Just use 0 for protocol, like GNU tell us */
-		if ((fd = socket(domain, proto, 0)) != -1) {
-			cnstatus = -2; /* no connection yet*/
-
-#ifdef __WIN32__
-			iResult = ioctlsocket(fd, FIONBIO, &iMode);
-			if (iResult != NO_ERROR)
-				printf("ioctlsocket failed with error: %ld\n",
-				       iResult);
-#else
-			if (fcntl(fd, F_SETFL, O_NONBLOCK) == -1) {
-				perror("fcntl(fd, F_SETFL, O_NONBLOCK) failed with error");
-			}
-#endif
+		fd = socket(domain, proto, 0);
+		if (fd == (ip_socket_t)-1)
+			qerr = ip_map_socket_error();
+		else if (ip_set_nonblocking(fd) < 0)
+			qerr = ip_map_socket_error();
+		else {
+			cnstatus = -2; /* no connection yet */
 
 			if (reg[3] && host && aport) {
 				struct hostent *h;
 				struct servent *s;
 
 				if ((h = gethostbyname(host)) != NULL) {
-					int (*func)(SOCKET socket, const struct sockaddr *address, socklen_t address_len);
+					int (*func)(ip_socket_t socket, const struct sockaddr *address, socklen_t address_len);
 
 					s = getservbyname(aport, (dindx & 1) ?
 									 "udp" :
@@ -186,16 +195,8 @@ int ip_open(int id, void **priv)
 					qerr = QERR_NF;
 #endif
 				}
-				if (qerr != 0) {
-#ifdef __WIN32__
-					closesocket(fd);
-#else
-					close(fd);
-#endif
-				}
 			}
-		} else
-			qerr = ip_map_socket_error();
+		}
 
 	} else if (dindx == 4) {
 		if (reg[3] > 4) {
@@ -218,16 +219,10 @@ int ip_open(int id, void **priv)
 			fd = accept(ip->sock, (struct sockaddr *)&name, &nlen);
 
 			aReg[0] = a0;
-			if (fd > 0) {
-				qerr = 0;
-				cnstatus =
-					0; /* accept doesn't support async mode ...*/
-			} else
+			if (fd == (ip_socket_t)-1 || ip_set_nonblocking(fd) < 0)
 				qerr = ip_map_socket_error();
-		} else {
-			qerr = 0;
-			fd = -1;
 		}
+
 	} else
 		qerr = QERR_BP;
 
@@ -238,6 +233,8 @@ int ip_open(int id, void **priv)
 		((ipdev_t *)(*priv))->status = cnstatus;
 		((ipdev_t *)(*priv))->lerrno = 0;
 	} else {
+		if (fd != (ip_socket_t)-1)
+			ip_close_socket(fd);
 		reg[0] = qerr;
 		*priv = NULL;
 	}
@@ -1415,7 +1412,8 @@ void ip_close(int id, void *p)
 {
 	ipdev_t *priv = p;
 
-	close(priv->sock);
+	if (priv->sock != (ip_socket_t)-1)
+		ip_close_socket(priv->sock);
 	free(priv);
 }
 
