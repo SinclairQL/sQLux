@@ -14,6 +14,10 @@
 #include "Xscreen.h"
 #include "macos_support.h"
 
+#ifdef SQLUX_MCP_BRIDGE
+#include "mcp_bridge.h"
+#endif
+
 #if __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #include "wasm_support.h"
@@ -65,6 +69,9 @@ void emu_shutdown()
 	SDL_WaitThread(emuThread, NULL);
 
 	QLSDLExit();
+#ifdef SQLUX_MCP_BRIDGE
+	mcp_bridge_close();
+#endif
 
 	CleanRAMDev();
 }
@@ -120,6 +127,10 @@ int main(int argc, char *argv[])
 #ifdef __APPLE__
 	// Use the per-user data directory when launched from the app bundle
 	macosPrepareEnvironment(argc, argv);
+#endif
+
+#ifdef SQLUX_MCP_BRIDGE
+	mcp_bridge_open();
 #endif
 
 	// set the homedir for the OS first

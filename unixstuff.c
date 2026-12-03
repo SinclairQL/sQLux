@@ -55,6 +55,10 @@
 #include "ipc.h"
 #include "zx8301.h"
 
+#ifdef SQLUX_MCP_BRIDGE
+#include "mcp_bridge.h"
+#endif
+
 #define TIME_DIFF 283996800
 void GetDateTime(w32 *);
 long long qlClock = 0;
@@ -612,6 +616,9 @@ int QLRun(void *data)
     QLRunInit();
 
     while (!QLdone) {
+#ifdef SQLUX_MCP_BRIDGE
+        mcp_bridge_capture();
+#endif
         if (QLRunStep()) {
             // Exactly when the SDL Timer triggers (50Hz stable).
             if (sem50Hz) {

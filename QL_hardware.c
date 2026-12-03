@@ -72,10 +72,13 @@ static uw8 KeyRow(short row)
 {
     int mod;
 
-    if(row == 7)
-        mod = sdl_shiftstate + (sdl_altstate << 2) + (sdl_controlstate << 1);
-    else
-        mod=0;
+    if (row == 7) {
+        /* The QL matrix puts Shift in bit 0 and Alt in bit 2. */
+        int host = QLSDLKeyModifiers();
+        mod = ((host & 4) >> 2) | (host & 2) | ((host & 1) << 2);
+    } else {
+        mod = 0;
+    }
 
     return sdl_keyrow[row] + mod;
 }

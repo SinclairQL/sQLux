@@ -22,6 +22,10 @@
 #include "unixstuff.h"
 #include "QL_sound.h"
 
+#ifdef SQLUX_MCP_BRIDGE
+#include "mcp_bridge.h"
+#endif
+
 #define SWAP_SHIFT 0x100
 #define SWAP_CNTRL 0x200
 #define SWAP_ALT 0x400
@@ -95,7 +99,6 @@ static bool snap_active = false;       // a frame capture is in progress
 static uint64_t snap_base = 0;         // cycle of the frame interrupt
 static uint64_t snap_frame_len = 0;    // cycles per frame (0 = unlimited speed)
 static bool snapshot_blank = false;
-static int snapshot_mode = 4;
 
 static uint64_t snap_time_for_line(int line)
 {
@@ -190,7 +193,6 @@ static void snap_present(void)
 	for (int i = 0; i < snap_lines && all_blank; i++)
 		all_blank = snap_blank[snap_back][i] != 0;
 	snapshot_blank = all_blank;
-	snapshot_mode = display_mode;
 	snap_front = snap_back;
 	snap_back ^= 1;
 	snap_active = false;
@@ -743,6 +745,11 @@ static bool QLSDLCreateDisplay(int w, int h, int ly, uint32_t *id,
 					 SDL_RENDERER_ACCELERATED |
 						 SDL_RENDERER_PRESENTVSYNC);
 
+#ifdef SQLUX_MCP_BRIDGE
+	/* SDL's dummy video driver only supplies a software renderer. */
+	if (!ql_renderer && strcmp(sdl_video_driver, "dummy") == 0)
+		ql_renderer = SDL_CreateRenderer(ql_window, -1, SDL_RENDERER_SOFTWARE);
+#endif
 	SDL_RenderSetLogicalSize(ql_renderer, qlscreen.xres, ly);
 
 	dest_rect.x = dest_rect.y = 0;
@@ -799,41 +806,47 @@ void QLSDLCreateIcon(SDL_Window *window)
 	SDL_FreeSurface(icon);
 }
 
-void QLSDLCreatePalette(const SDL_PixelFormat *format)
+static void create_palette(const SDL_PixelFormat *format, uint32_t *colors)
 {
 	int option = emulatorOptionInt("palette");
 	for (int i = 0; i < 16; i++) {
 		if (option == 2) {
-			SDLcolors[i] = SDL_MapRGB(format, QLcolors_gray[i].r,
+			colors[i] = SDL_MapRGB(format, QLcolors_gray[i].r,
 						  QLcolors_gray[i].g,
 						  QLcolors_gray[i].b);
 		} else if (option == 1) {
-			SDLcolors[i] = SDL_MapRGB(format, QLcolors_unsat[i].r,
+			colors[i] = SDL_MapRGB(format, QLcolors_unsat[i].r,
 						  QLcolors_unsat[i].g,
 						  QLcolors_unsat[i].b);
 		} else {
-			SDLcolors[i] = SDL_MapRGB(format, QLcolors[i].r,
+			colors[i] = SDL_MapRGB(format, QLcolors[i].r,
 						  QLcolors[i].g, QLcolors[i].b);
 		}
 	}
 }
 
-// frame counter for flash
-static int curframe = 0;
+void QLSDLCreatePalette(const SDL_PixelFormat *format)
+{
+	create_palette(format, SDLcolors);
+}
+
+// Updated by the renderer and sampled by MCP captures.
+static SDL_atomic_t curframe;
 
 static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 					uint8_t *emulatorScreenPtr,
 					uint8_t *emulatorScreenPtrEnd,
 					const uint8_t *line_mode,
-					const uint8_t *line_blank)
+					const uint8_t *line_blank,
+					const uint32_t *colors, int frame)
 {
 	int line = 0;
 
 	while (emulatorScreenPtr < emulatorScreenPtrEnd) {
 		// Each line is decoded with the mode it had when captured
 		uint8_t *lineEnd = emulatorScreenPtr + qlscreen.linel;
-		int mode = line_mode ? line_mode[line] : snapshot_mode;
-		bool blank = line_blank ? line_blank[line] != 0 : false;
+		int mode = line_mode[line];
+		bool blank = line_blank[line] != 0;
 	uint32_t flashbg = 0;
 	int flashon = 0;
 
@@ -845,7 +858,7 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 			while (emulatorScreenPtr < lineEnd) {
 				emulatorScreenPtr += 2;
 				for (int i = 0; i < 8; i++)
-					*pixelPtr32++ = SDLcolors[0];
+					*pixelPtr32++ = colors[0];
 			}
 			line++;
 			continue;
@@ -864,9 +877,9 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 				int color = ((p1 & 2) << 1) + ((p2 & 3));
 				int flashbit = (p1 & 1);
 
-				uint32_t x = SDLcolors[color];
+				uint32_t x = colors[color];
 
-				if ((curframe & BIT(5)) && flashon) {
+				if ((frame & BIT(5)) && flashon) {
 					x = flashbg;
 				}
 
@@ -895,7 +908,7 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 				int color = ((p1 & 1) << 2) + ((p2 & 1) << 1) +
 					    ((p1 & 1) & (p2 & 1));
 
-				uint32_t x = SDLcolors[color];
+				uint32_t x = colors[color];
 
 				*pixelPtr32++ = x;
 			}
@@ -904,11 +917,30 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 	}
 		line++;
 	}
-
-	// frame counter for flash
-	curframe++;
-	curframe %= 64;
 }
+
+#ifdef SQLUX_MCP_BRIDGE
+int QLSDLCaptureRGBA(uint32_t *pixels)
+{
+	/* The emulation thread owns the buffers while it captures this frame. */
+	int front = snap_front;
+	if (front < 0)
+		return 0;
+
+	SDL_PixelFormat *format = SDL_AllocFormat(SDL_PIXELFORMAT_RGBA32);
+	if (!format)
+		return 0;
+	uint32_t colors[16];
+	create_palette(format, colors);
+	SDL_FreeFormat(format);
+
+	emulatorUpdatePixelBufferQL(pixels, snap_buf[front],
+				    snap_buf[front] + snap_buf_len,
+				    snap_mode[front], snap_blank[front],
+				    colors, SDL_AtomicGet(&curframe));
+	return 1;
+}
+#endif
 
 static void QLSDLUpdatePixelBuffer()
 {
@@ -925,7 +957,8 @@ static void QLSDLUpdatePixelBuffer()
 
 	emulatorUpdatePixelBufferQL(ql_screen->pixels, emulatorScreenPtr,
 				    emulatorScreenPtrEnd, snap_mode[front],
-				    snap_blank[front]);
+				    snap_blank[front], SDLcolors,
+				    SDL_AtomicAdd(&curframe, 1));
 
 	if (SDL_MUSTLOCK(ql_screen)) {
 		SDL_UnlockSurface(ql_screen);
@@ -943,7 +976,8 @@ void QLSDLWritePixels(uint32_t *pixelPtr32)
 
 	emulatorUpdatePixelBufferQL(pixelPtr32, emulatorScreenPtr,
 				    emulatorScreenPtrEnd, snap_mode[front],
-				    snap_blank[front]);
+				    snap_blank[front], SDLcolors,
+				    SDL_AtomicAdd(&curframe, 1));
 }
 
 void QLSDLRenderScreen(void)
@@ -1048,7 +1082,10 @@ static void QLSDLOpenJoystick(int index, int which)
 
 /* Store the keys pressed */
 unsigned int sdl_keyrow[] = { 0, 0, 0, 0, 0, 0, 0, 0 };
-int sdl_shiftstate, sdl_controlstate, sdl_altstate, sdl_grfstate;
+static int sdl_shiftstate, sdl_controlstate, sdl_altstate, sdl_grfstate;
+#ifdef SQLUX_MCP_BRIDGE
+static SDL_atomic_t mcp_modifiers;
+#endif
 int usegrfstate = 0;
 
 /*
@@ -1066,9 +1103,13 @@ int usegrfstate = 0;
 static int lle_mods = 0;                /* modifiers queued: ALT 1, CTRL 2, SHIFT 4 */
 static int lle_forced_code = -1;        /* translated key held, -1 = none */
 
-static int SDLQLHostMods(void)
+int QLSDLKeyModifiers(void)
 {
-	return sdl_altstate | (sdl_controlstate << 1) | (sdl_shiftstate << 2);
+	int modifiers = sdl_altstate | (sdl_controlstate << 1) | (sdl_shiftstate << 2);
+#ifdef SQLUX_MCP_BRIDGE
+	modifiers |= SDL_AtomicGet(&mcp_modifiers);
+#endif
+	return modifiers;
 }
 
 static void SDLQLSetMods(int mods)
@@ -1102,7 +1143,7 @@ static void SDLQLKeyrowChg(int code, int press)
 static void SDLQLModsChanged(void)
 {
 	if (ipc_lle_active() && lle_forced_code < 0)
-		SDLQLSetMods(SDLQLHostMods());
+		SDLQLSetMods(QLSDLKeyModifiers());
 }
 
 /*
@@ -1120,21 +1161,21 @@ static void SDLQLKeyEvent(int mod, int code, int pressed, int hle_row)
 	if (pressed) {
 		if (code == lle_forced_code)
 			return;         /* key repeat */
-		if ((mod & 7) != SDLQLHostMods()) {
+		if ((mod & 7) != QLSDLKeyModifiers()) {
 			/* translated key: with the modifiers of its translation */
 			SDLQLSetMods(mod & 7);
 			lle_forced_code = code;
 		} else if (lle_forced_code >= 0) {
 			/* a key with the physical modifiers ends the translation */
 			lle_forced_code = -1;
-			SDLQLSetMods(SDLQLHostMods());
+			SDLQLSetMods(QLSDLKeyModifiers());
 		}
 		SDLQLKeyrowChg(code, 1);
 	} else {
 		SDLQLKeyrowChg(code, 0);
 		if (code == lle_forced_code) {
 			lle_forced_code = -1;
-			SDLQLSetMods(SDLQLHostMods());
+			SDLQLSetMods(QLSDLKeyModifiers());
 		}
 	}
 }
@@ -1490,7 +1531,7 @@ static struct SDLQLMap sdlqlmap_default[] = { { SDLK_LEFT, QL_LEFT },
 					      { SDLK_KP_PERIOD, QL_PERIOD },
 					      { 0x0, 0x0 } };
 
-void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
+static bool QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 {
 	int i = 0;
 	//printf("Key %8x Scan %8x P: %i SH: %d ALT: %d CTRL: %d GRF: %d\n",
@@ -1503,13 +1544,13 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 		if (pressed)
 		queueKey(1 << 2, QL_8, 0);
 		SDLQLKeyEvent(1 << 2, QL_8, pressed, 0);
-		return;
+		return true;
 	}
 	if ((keysym->sym == SDLK_KP_PLUS) && !sdlqlmap) {
 		if (pressed)
 		queueKey(1 << 2, QL_EQUAL, 0);
 		SDLQLKeyEvent(1 << 2, QL_EQUAL, pressed, 0);
-		return;
+		return true;
 	}
 
 	/* Convert keypad entries that depend on num lock not being set */
@@ -1528,7 +1569,7 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 			keysym->sym = SDLK_LEFT;
 			break;
 		case SDLK_KP_5:
-			return;
+			return false;
 		case SDLK_KP_6:
 			keysym->sym = SDLK_RIGHT;
 			break;
@@ -1556,49 +1597,49 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 		if (pressed)
 		queueKey(1 << 1, 49, 0);
 		SDLQLKeyEvent(1 << 1, 49, pressed, 0);
-		return;
+		return true;
 	}
 	/* Delete maps to control right */
 	if (keysym->sym == SDLK_DELETE) {
 		if (pressed)
 		queueKey(1 << 1, 52, 0);
 		SDLQLKeyEvent(1 << 1, 52, pressed, 0);
-		return;
+		return true;
 	}
 	/* Home maps to alt left */
 	if (keysym->sym == SDLK_HOME) {
 		if (pressed)
 		queueKey(1 << 0, 49, 0);
 		SDLQLKeyEvent(1 << 0, 49, pressed, 0);
-		return;
+		return true;
 	}
 	/* End maps to alt right */
 	if (keysym->sym == SDLK_END) {
 		if (pressed)
 		queueKey(1 << 0, 52, 0);
 		SDLQLKeyEvent(1 << 0, 52, pressed, 0);
-		return;
+		return true;
 	}
 	/* Insert maps to shift F4 */
 	if (keysym->sym == SDLK_INSERT) {
 		if (pressed)
 		queueKey(1 << 2, 56, 0);
 		SDLQLKeyEvent(1 << 2, 56, pressed, 0);
-		return;
+		return true;
 	}
 	/* Page Up maps to shift down */
 	if (keysym->sym == SDLK_PAGEUP) {
 		if (pressed)
 		queueKey(1 << 2, 50, 0);
 		SDLQLKeyEvent(1 << 2, 50, pressed, 0);
-		return;
+		return true;
 	}
 	/* Page Down maps to shift down */
 	if (keysym->sym == SDLK_PAGEDOWN) {
 		if (pressed)
 		queueKey(1 << 2, 55, 0);
 		SDLQLKeyEvent(1 << 2, 55, pressed, 0);
-		return;
+		return true;
 	}
 
 	switch (keysym->sym) {
@@ -1606,39 +1647,44 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 	case SDLK_RSHIFT:
 		sdl_shiftstate = pressed;
 		SDLQLModsChanged();
-		return;
+		return true;
 	case SDLK_LCTRL:
 	case SDLK_RCTRL:
 		sdl_controlstate = pressed;
 		SDLQLModsChanged();
-		return;
+		return true;
 	case SDLK_RALT:
 		if (usegrfstate) {
 			sdl_grfstate = pressed;
-			return;
+			return true;
 		}
 		// else drop through
 	case SDLK_LALT:
 		sdl_altstate = pressed;
 		SDLQLModsChanged();
-		return;
+		return true;
 	case SDLK_F11:
 		if (pressed)
 			SDLQLFullScreen();
-		return;
+		return true;
 	case SDLK_F10:          /* toggle configured speed / unlimited speed */
 		if (pressed)
 			SDL_AtomicSet(&speed_toggle_request, 1);
-		return;
+		return true;
 	case SDLK_F12: {        /* reset the QL (once per press) */
 		static int f12_down = 0;
 
 		if (pressed && !f12_down)
 			emulatorRequestReset();
 		f12_down = pressed;
-		return;
+		return true;
 	}
 	}
+
+	int modifiers = QLSDLKeyModifiers();
+	int alt = modifiers & 1;
+	int control = (modifiers >> 1) & 1;
+	int shift = (modifiers >> 2) & 1;
 
 #ifndef __WIN32__
 	// Convert X11 dead keys
@@ -1660,24 +1706,24 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 #endif
 
 	// Action Spanish deadkeys not processed in MGE ROM
-	if ((keyboard == KEY_ES) && (!sdl_grfstate) && (!sdl_controlstate)) {
+	if ((keyboard == KEY_ES) && (!sdl_grfstate) && (!control)) {
 		if (pressed) {
 			if (((keysym->sym == SDL_DEADKEY_1) &&
-			     sdl_shiftstate) ||
+			     shift) ||
 			    ((keysym->sym == SDL_DEADKEY_2) &&
-			     sdl_shiftstate)) {
+			     shift)) {
 				dkey.id = keysym->sym;
 				dkey.action = (keysym->sym == SDL_DEADKEY_2) ?
 						      KEY_ACTION_DIA :
 						      KEY_ACTION_CIR;
 				dkey.ignore = true;
-				return;
+				return true;
 			}
 		} else {
 			if ((dkey.id == keysym->sym) && dkey.ignore) {
 				dkey.id = 0;
 				dkey.ignore = false;
-				return;
+				return true;
 			}
 		}
 	}
@@ -1723,7 +1769,7 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 					switch (keysym->sym) {
 					case SDLK_a:
 						dkey.replace_code =
-							sdl_shiftstate ?
+							shift ?
 								QL_SLASH :
 								QL_R;
 						break;
@@ -1735,14 +1781,14 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 						break;
 					case SDLK_o:
 						dkey.replace_code =
-							sdl_shiftstate ? QL_D :
+							shift ? QL_D :
 									 QL_4;
 						break;
 					case SDLK_u:
-						if (!sdl_shiftstate)
+						if (!shift)
 							replace_mod = 0x04;
 						dkey.replace_code =
-							sdl_shiftstate ?
+							shift ?
 								QL_G :
 								QL_BACKSLASH;
 						break;
@@ -1771,7 +1817,7 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 			// Press the key
 			queueKey(replace_mod, dkey.replace_code, 0);
 			SDLQLKeyrowChg(dkey.replace_code, pressed);
-			return;
+			return true;
 		}
 	}
 
@@ -1780,18 +1826,18 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 		SDLQLKeyrowChg(dkey.replace_code, pressed);
 		dkey.replace_code = 0;
 		dkey.id = 0;
-		return;
+		return true;
 	} else {
 		if (sdlqlmap) {
 #ifdef __WIN32__
 			// Windows always sets the control key when alt Gr is pressed
-			int mod = sdl_altstate |
-				  ((sdl_controlstate && (!sdl_grfstate)) ? 2 :
+			int mod = alt |
+				  ((control && (!sdl_grfstate)) ? 2 :
 									   0) |
-				  sdl_shiftstate << 2 | sdl_grfstate << 4;
+				  shift << 2 | sdl_grfstate << 4;
 #else
-			int mod = sdl_altstate | (sdl_controlstate << 1) |
-				  sdl_shiftstate << 2 | sdl_grfstate << 4;
+			int mod = alt | (control << 1) |
+				  shift << 2 | sdl_grfstate << 4;
 #endif
 			while (sdlqlmap[i].sdl_kc != 0) {
 				if ((keysym->sym == sdlqlmap[i].sdl_kc) &&
@@ -1818,7 +1864,7 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 						queueKey(mod, code, 0);
 					}
 					SDLQLKeyEvent(mod, code, pressed, 1);
-					return; // Only one key can be mapped
+					return true; // Only one key can be mapped
 				}
 				i++;
 			}
@@ -1828,12 +1874,12 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 	i = 0;
 
 	// Merge back alt Gr and Alt
-	int sdl_altcomstate = (sdl_altstate | sdl_grfstate) ? 1 : 0;
+	int sdl_altcomstate = (alt | sdl_grfstate) ? 1 : 0;
 
 	while (sdlqlmap_default[i].sdl_kc != 0) {
 		if (keysym->sym == sdlqlmap_default[i].sdl_kc) {
-			int mod = sdl_altcomstate | sdl_controlstate << 1 |
-				  sdl_shiftstate << 2;
+			int mod = sdl_altcomstate | control << 1 |
+				  shift << 2;
 
 			int code = sdlqlmap_default[i].code;
 
@@ -1841,11 +1887,29 @@ void QLSDProcessKey(SDL_Keysym *keysym, int pressed)
 				queueKey(mod, code, 0);
 			}
 			SDLQLKeyEvent(mod, code, pressed, 1);
-			return; // Only one key can be mapped
+			return true; // Only one key can be mapped
 		}
 		i++;
 	}
+	return false;
 }
+
+#ifdef SQLUX_MCP_BRIDGE
+int QLSDLMCPKey(SDL_Keycode key, unsigned modifiers, int pressed)
+{
+	SDL_Keysym keysym = { .scancode = SDL_GetScancodeFromKey(key), .sym = key };
+	if (pressed) {
+		SDL_AtomicSet(&mcp_modifiers, modifiers);
+		SDLQLModsChanged();
+	}
+	bool handled = QLSDProcessKey(&keysym, pressed);
+	if (!pressed || !handled) {
+		SDL_AtomicSet(&mcp_modifiers, 0);
+		SDLQLModsChanged();
+	}
+	return handled;
+}
+#endif
 
 static void setKeyboardLayout(void)
 {
@@ -2048,6 +2112,10 @@ void QLSDLProcessEvents(void)
 	}
 #else
 	while (1) {
+#ifdef SQLUX_MCP_BRIDGE
+		if (!mcp_bridge_poll())
+			return;
+#endif
 		// Blocking wait: without events the thread sleeps instead of
 		// spinning (polling SDL_PollEvent kept a whole core busy). Key
 		// events and the refresh request (SDL_USEREVENT) wake it up at

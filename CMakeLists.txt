@@ -206,6 +206,12 @@ add_executable(
   sds/sds.c
   args/src/args.c
   inih/ini.c)
+if(CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+  target_sources(sqlux PRIVATE src/mcp_bridge.c)
+  target_compile_definitions(sqlux PRIVATE SQLUX_MCP_BRIDGE)
+  install(PROGRAMS tools/sqlux-mcp.py DESTINATION bin RENAME sqlux-mcp)
+endif()
+
 if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
   set_source_files_properties(args/src/args.c
     PROPERTIES COMPILE_OPTIONS -Wno-discarded-qualifiers)

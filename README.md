@@ -7,6 +7,42 @@ sQLux adds several features over the uQlx base code. See the [Documentation](doc
 sQLux is in active development, with new functionality added regularly. However, the latest releases and packages are suitable for normal use.
 
 
+## MCP server
+
+On Linux and macOS, an MCP client can launch sQLux through the Python 3 stdio
+server. Build sQLux and configure a ROM as usual, then add a server entry like
+this to your client:
+
+```json
+{
+  "mcpServers": {
+    "sqlux": {
+      "command": "python3",
+      "args": [
+        "/path/to/sQLux/tools/sqlux-mcp.py",
+        "--cwd", "/path/to/ql-data",
+        "/path/to/sQLux/build/sqlux",
+        "-f", "sqlux.ini"
+      ]
+    }
+  }
+}
+```
+
+Use the directory containing your emulator configuration, ROMs and devices
+as `--cwd`. CMake installs the launcher as `sqlux-mcp`. The launcher starts a
+new emulator for the session and closes it when the client disconnects. It
+uses a private local connection to the emulator and requires only Python's
+standard library. For headless Linux, set `SDL_VIDEODRIVER=dummy` and use the
+regular SDL renderer with shaders disabled.
+
+| Tool | Input and result |
+| --- | --- |
+| `press_key` | Press and release an SDL key name, such as `F1`, `Return` or `A`. Use `modifiers` for any combination of `shift`, `ctrl` and `alt`. The default hold is 100 ms. |
+| `read_memory` | Read 1–65,536 bytes at a decimal or hex QL address, such as `"0x20000"`. Returns base64-encoded raw backing bytes. Reads bypass memory-mapped I/O handlers. |
+| `read_screen_memory` | Return the active screen buffer as base64 with its address, byte length, dimensions, stride, display mode and blanking state. |
+| `capture_screen` | Return the latest completed guest video frame as a native-resolution PNG. Screen data is available after the guest starts drawing frames. |
+
 <a id="releases-anchor"></a>
 # Releases
 
