@@ -18,6 +18,10 @@
 #include "Xscreen.h"
 #include "macos_support.h"
 
+#ifdef SQLUX_MCP_BRIDGE
+#include "mcp_bridge.h"
+#endif
+
 #if __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 #include "wasm_support.h"
@@ -72,6 +76,9 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
 		SDL_WaitThread(emuThread, NULL);
 
 	QLSDLExit();
+#ifdef SQLUX_MCP_BRIDGE
+	mcp_bridge_close();
+#endif
 
 	CleanRAMDev();
 
@@ -91,6 +98,15 @@ SDL_AppResult SDL_AppEvent(void *appstate, SDL_Event *event)
 SDL_AppResult SDL_AppIterate(void *appstate)
 {
 	(void)appstate;
+
+#ifdef SQLUX_MCP_BRIDGE
+	/*
+	 * The MCP bridge lives on this thread: serve its socket and press
+	 * the keys it asks for. A closed connection ends the emulator.
+	 */
+	if (!mcp_bridge_poll())
+		return SDL_APP_SUCCESS;
+#endif
 
 #if __EMSCRIPTEN__
 	/*
@@ -161,6 +177,10 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 	macosPrepareEnvironment(argc, argv);
 #endif
 
+#ifdef SQLUX_MCP_BRIDGE
+	mcp_bridge_open();
+#endif
+
 	// set the homedir for the OS first
 	SetHome();
 
@@ -196,8 +216,16 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 	/*
 	 * The emulator thread runs the QL; the callbacks only handle the
 	 * events, including the screen refresh, so iterate on events only.
+	 * With an MCP client attached the iterate callback also serves the
+	 * bridge socket, so it must wake up regularly instead of sleeping
+	 * until an event arrives.
 	 */
+#ifdef SQLUX_MCP_BRIDGE
+	SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE,
+		    mcp_bridge_active() ? "200" : "waitevent");
+#else
 	SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "waitevent");
+#endif
 	emuThread = SDL_CreateThread(emuThreadRun, "sQLux Emulator", NULL);
 #endif
 
