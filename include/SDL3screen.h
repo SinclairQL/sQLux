@@ -22,7 +22,7 @@ void QLSDLCreatePalette(SDL_PixelFormat format);
 void QLSDLCreateIcon(SDL_Window *window);
 
 extern unsigned int sdl_keyrow[8];
-extern int sdl_shiftstate, sdl_controlstate, sdl_altstate;
+int QLSDLKeyModifiers(void); /* Shift = 4, Ctrl = 2, Alt = 1. */
 
 extern SDL_AtomicInt doPoll;
 extern SDL_Semaphore *sem50Hz;
