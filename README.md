@@ -111,7 +111,7 @@ sQLux has switched to using cmake as its build system
 ## Building a universal macOS app
 
 This builds `sQLux.app`, a single bundle that runs natively on both Apple
-Silicon and Intel Macs (macOS 11 or later). cmake downloads SDL2 and builds
+Silicon and Intel Macs (macOS 11 or later). cmake downloads SDL3 and builds
 it as a universal static library, so the app has no Homebrew runtime
 dependencies.
 
@@ -133,15 +133,14 @@ dependencies.
 
 When started from the app bundle without a `sqlux.ini` in the working
 directory, sQLux uses `~/Library/Application Support/sQLux`. On first launch
-that directory is populated with the default `sqlux.ini`, ROMs, microdrive
-directories and shaders shipped in the bundle; files already there are never
-overwritten. Edit `sqlux.ini` there to change the configuration. Passing
+that directory is populated with the default `sqlux.ini`, ROMs and microdrive
+directories shipped in the bundle; files already there are never overwritten. Edit `sqlux.ini` there to change the configuration. Passing
 `-f`/`--config` keeps the usual behaviour.
 
 The bundle is ad-hoc signed. To sign for distribution, add
 `-DSQLUX_CODESIGN_IDENTITY="Developer ID Application: ..."` to the cmake
-configure step, then notarize the app. Shader support can be added with
-`-DSUPPORT_SHADERS=ON`.
+configure step, then notarize the app. The CRT shader (`SHADER` in
+`sqlux.ini`) is built in and uses Metal.
 
 ## Building MinGW on Linux
 

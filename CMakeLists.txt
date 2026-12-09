@@ -42,42 +42,42 @@ check_ipo_supported(RESULT ipo_supported OUTPUT ipo_error)
 
 find_package(Git)
 if(APPLE AND MACOS_APP_BUNDLE)
-  # Static SDL2 built from source for the bundle's architectures, so the
-  # app does not depend on a Homebrew SDL2 at runtime
+  # Static SDL3 built from source for the bundle's architectures, so the
+  # app does not depend on a Homebrew SDL3 at runtime
   include(ExternalProject)
   if(POLICY CMP0135)
     cmake_policy(SET CMP0135 NEW)
   endif()
-  set(SDL2_VERSION 2.32.10)
-  set(SDL2_PREFIX ${CMAKE_CURRENT_BINARY_DIR}/sdl2)
-  string(REPLACE ";" "$<SEMICOLON>" SDL2_ARCHS "${CMAKE_OSX_ARCHITECTURES}")
-  ExternalProject_Add(sdl2
-    URL https://github.com/libsdl-org/SDL/releases/download/release-${SDL2_VERSION}/SDL2-${SDL2_VERSION}.tar.gz
-    URL_HASH SHA256=5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165
-    INSTALL_DIR ${SDL2_PREFIX}
+  set(SDL3_VERSION 3.4.20)
+  set(SDL3_PREFIX ${CMAKE_CURRENT_BINARY_DIR}/sdl3)
+  string(REPLACE ";" "$<SEMICOLON>" SDL3_ARCHS "${CMAKE_OSX_ARCHITECTURES}")
+  ExternalProject_Add(sdl3
+    URL https://github.com/libsdl-org/SDL/releases/download/release-${SDL3_VERSION}/SDL3-${SDL3_VERSION}.tar.gz
+    URL_HASH SHA256=f3bb06f55bed9557227a700af2ea62e49497ebdf58037732a731a5fb3ef8581f
+    INSTALL_DIR ${SDL3_PREFIX}
     CMAKE_ARGS
       -DCMAKE_BUILD_TYPE=Release
       -DCMAKE_INSTALL_PREFIX=<INSTALL_DIR>
-      -DCMAKE_OSX_ARCHITECTURES=${SDL2_ARCHS}
+      -DCMAKE_OSX_ARCHITECTURES=${SDL3_ARCHS}
       -DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}
       -DCMAKE_C_FLAGS=-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}/=
       -DCMAKE_OBJC_FLAGS=-ffile-prefix-map=${CMAKE_CURRENT_BINARY_DIR}/=
-      -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST=OFF
-    BUILD_BYPRODUCTS ${SDL2_PREFIX}/lib/libSDL2.a)
+      -DSDL_SHARED=OFF -DSDL_STATIC=ON -DSDL_TEST_LIBRARY=OFF
+      -DSDL_EXAMPLES=OFF
+    BUILD_BYPRODUCTS ${SDL3_PREFIX}/lib/libSDL3.a)
 
-  file(MAKE_DIRECTORY ${SDL2_PREFIX}/include/SDL2)
-  add_library(SDL2::SDL2 STATIC IMPORTED)
-  set_target_properties(SDL2::SDL2 PROPERTIES
-    IMPORTED_LOCATION ${SDL2_PREFIX}/lib/libSDL2.a
-    INTERFACE_INCLUDE_DIRECTORIES
-      "${SDL2_PREFIX}/include;${SDL2_PREFIX}/include/SDL2"
-    INTERFACE_LINK_LIBRARIES "-framework CoreVideo;-framework Cocoa;\
--framework IOKit;-framework ForceFeedback;-framework Carbon;\
--framework CoreAudio;-framework AudioToolbox;-framework AVFoundation;\
--framework Foundation;-weak_framework GameController;\
--weak_framework Metal;-weak_framework QuartzCore;\
+  file(MAKE_DIRECTORY ${SDL3_PREFIX}/include)
+  add_library(SDL3::SDL3 STATIC IMPORTED)
+  set_target_properties(SDL3::SDL3 PROPERTIES
+    IMPORTED_LOCATION ${SDL3_PREFIX}/lib/libSDL3.a
+    INTERFACE_INCLUDE_DIRECTORIES ${SDL3_PREFIX}/include
+    INTERFACE_LINK_LIBRARIES "-framework CoreMedia;-framework CoreVideo;\
+-framework Cocoa;-weak_framework UniformTypeIdentifiers;-framework IOKit;\
+-framework ForceFeedback;-framework Carbon;-framework CoreAudio;\
+-framework AudioToolbox;-framework AVFoundation;-framework Foundation;\
+-framework GameController;-framework Metal;-framework QuartzCore;\
 -weak_framework CoreHaptics")
-  add_dependencies(SDL2::SDL2 sdl2)
+  add_dependencies(SDL3::SDL3 sdl3)
 elseif(NOT ${CMAKE_SYSTEM_NAME} MATCHES "Emscripten")
   find_package(SDL3)
 endif()
@@ -307,7 +307,7 @@ if(APPLE AND MACOS_APP_BUNDLE)
   set_source_files_properties(${SQLUX_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION Resources)
   set(SQLUX_RESOURCES_DIR $<TARGET_BUNDLE_CONTENT_DIR:sqlux>/Resources)
-  foreach(dir roms examples/mdv1 examples/mdv2 examples/mdv3 shaders)
+  foreach(dir roms examples/mdv1 examples/mdv2 examples/mdv3)
     get_filename_component(name ${dir} NAME)
     add_custom_command(TARGET sqlux POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_directory

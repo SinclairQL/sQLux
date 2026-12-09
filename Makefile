@@ -21,7 +21,7 @@ wasm :
 	emcmake cmake -DCMAKE_BUILD_TYPE=Release -B build-wasm
 	emmake make -C build-wasm
 
-# Universal (arm64 + x86_64) sQLux.app with a statically linked SDL2
+# Universal (arm64 + x86_64) sQLux.app with a statically linked SDL3
 macos :
 	cmake -G Ninja -DCMAKE_BUILD_TYPE=Release -DMACOS_APP_BUNDLE=ON \
 		-B build-macos
