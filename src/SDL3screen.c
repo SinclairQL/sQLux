@@ -1850,6 +1850,19 @@ static void QLProcessMouse(int x, int y)
 
 static int qimsi_buttons_down;
 
+/* SDL3 gives the relative motion in fractions of a pixel: keep the rest */
+static void QLMouseRel(float xrel, float yrel, int *dx, int *dy)
+{
+	static float rx, ry;
+
+	rx += xrel;
+	ry += yrel;
+	*dx = (int)rx;
+	*dy = (int)ry;
+	rx -= *dx;
+	ry -= *dy;
+}
+
 static void QLQimsiButton(int sdl_button, int press)
 {
 	int bit;
@@ -1962,19 +1975,23 @@ int QLSDLProcessEvents(SDL_Event *event)
 	case SDL_EVENT_QUIT:
 		return 0;
 		break;
-	case SDL_EVENT_MOUSE_MOTION:
+	case SDL_EVENT_MOUSE_MOTION: {
+		int dx, dy;
+
+		QLMouseRel(event->motion.xrel, event->motion.yrel, &dx, &dy);
 		if (qimsi_mapped)
-			qimsi_move((int)event->motion.xrel, (int)event->motion.yrel);
+			qimsi_move(dx, dy);
 		else if (qimi_mapped)
-			qimi_move((int)event->motion.xrel, (int)event->motion.yrel);
+			qimi_move(dx, dy);
 		else if (ice_mapped)
-			ice_move((int)event->motion.xrel, (int)event->motion.yrel);
+			ice_move(dx, dy);
 		else if (thor_mapped)
-			thor_move((int)event->motion.xrel, (int)event->motion.yrel);
+			thor_move(dx, dy);
 		else
 			QLProcessMouse((int)event->motion.x, (int)event->motion.y);
 		//inside=1;
 		break;
+	}
 	case SDL_EVENT_MOUSE_BUTTON_DOWN:
 		if (qimsi_mapped || qimi_mapped || ice_mapped ||
 		    thor_mapped)
@@ -1989,10 +2006,18 @@ int QLSDLProcessEvents(SDL_Event *event)
 		else
 			QLButton(event->button.button, 0);
 		break;
-	case SDL_EVENT_MOUSE_WHEEL:
-		if (qimsi_mapped)
-			qimsi_scroll(-(int)event->wheel.y);
+	case SDL_EVENT_MOUSE_WHEEL: {
+		static float wheel;
+		int dz;
+
+		/* SDL3 gives fractions of a step too: keep the rest */
+		wheel += event->wheel.y;
+		dz = (int)wheel;
+		wheel -= dz;
+		if (qimsi_mapped && dz)
+			qimsi_scroll(-dz);
 		break;
+	}
 	case SDL_EVENT_WINDOW_MOUSE_ENTER:
 		if (event->window.windowID == ql_windowid)
 			SDL_HideCursor();
