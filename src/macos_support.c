@@ -24,7 +24,7 @@
 #include "macos_support.h"
 
 static const char *seedItems[] = {
-	"sqlux.ini", "roms", "mdv1", "mdv2", "mdv3", "shaders", NULL
+	"sqlux.ini", "roms", "mdv1", "mdv2", "mdv3", NULL
 };
 
 static int pathExists(const char *path)
@@ -55,7 +55,8 @@ static int endsWith(const char *s, const char *suffix)
 void macosPrepareEnvironment(int argc, char *argv[])
 {
 	char src[PATH_MAX], dst[PATH_MAX];
-	char *resources, *prefs;
+	const char *resources;
+	char *prefs;
 	int i;
 
 	if (hasConfigArg(argc, argv) || pathExists("sqlux.ini"))
@@ -63,18 +64,12 @@ void macosPrepareEnvironment(int argc, char *argv[])
 
 	/* For a bundle SDL returns the Contents/Resources directory */
 	resources = SDL_GetBasePath();
-	if (!resources)
+	if (!resources || !endsWith(resources, ".app/Contents/Resources/"))
 		return;
-	if (!endsWith(resources, ".app/Contents/Resources/")) {
-		SDL_free(resources);
-		return;
-	}
 
 	prefs = SDL_GetPrefPath("", "sQLux");
-	if (!prefs) {
-		SDL_free(resources);
+	if (!prefs)
 		return;
-	}
 
 	for (i = 0; seedItems[i]; i++) {
 		snprintf(src, sizeof(src), "%s%s", resources, seedItems[i]);
@@ -89,7 +84,6 @@ void macosPrepareEnvironment(int argc, char *argv[])
 		perror(prefs);
 
 	SDL_free(prefs);
-	SDL_free(resources);
 }
 
 #endif /* __APPLE__ */
