@@ -66,6 +66,11 @@ void SDL_AppQuit(void *appstate, SDL_AppResult result)
 {
 	(void)appstate;
 	(void)result;
+
+	QLdone = 1;
+	if (emuThread)
+		SDL_WaitThread(emuThread, NULL);
+
 	QLSDLExit();
 
 	CleanRAMDev();
@@ -87,10 +92,43 @@ SDL_AppResult SDL_AppIterate(void *appstate)
 {
 	(void)appstate;
 
-	QLRun();
+#if __EMSCRIPTEN__
+	/*
+	 * The browser cannot block: run the emulation until it has to wait
+	 * for the host clock, and go on once the tick has arrived, for at
+	 * most a few ms per call.
+	 */
+	static bool waiting = false;
+	Uint64 end = SDL_GetTicks() + 15;
+
+	while (SDL_GetTicks() < end) {
+		if (waiting) {
+			if (!SDL_TryWaitSemaphore(sem50Hz))
+				break;
+			while (SDL_TryWaitSemaphore(sem50Hz))
+				;
+			QLRunTick();
+			waiting = false;
+		}
+		if (QLRunStep())
+			waiting = true;
+	}
+#endif
 
 	return SDL_APP_CONTINUE;
 }
+
+#if !__EMSCRIPTEN__
+static int emuThreadRun(void *data)
+{
+	(void)data;
+
+	while (!QLdone)
+		QLRun();
+
+	return 0;
+}
+#endif
 
 #ifdef __WIN32__
 #include <windows.h>
@@ -153,6 +191,15 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 	initSound(emulatorOptionInt("sound"));
 
 	QLRunInit();
+
+#if !__EMSCRIPTEN__
+	/*
+	 * The emulator thread runs the QL; the callbacks only handle the
+	 * events, including the screen refresh, so iterate on events only.
+	 */
+	SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "waitevent");
+	emuThread = SDL_CreateThread(emuThreadRun, "sQLux Emulator", NULL);
+#endif
 
 	return SDL_APP_CONTINUE;
 }
