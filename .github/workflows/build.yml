@@ -98,20 +98,20 @@ jobs:
     strategy:
       matrix:
         include:
-#          - {
-#              os: ubuntu,
-#              image: ubuntu-24.04,
-#              pkg: apt,
-#              arch: x86_64,
-#              shell: bash,
-#            }
-#          - {
-#              os: ubuntu,
-#              image: ubuntu-24.04-arm,
-#              pkg: apt,
-#              arch: aarch64,
-#              shell: bash,
-#            }
+          - {
+              os: ubuntu,
+              image: ubuntu-26.04,
+              pkg: apt,
+              arch: x86_64,
+              shell: bash,
+            }
+          - {
+              os: ubuntu,
+              image: ubuntu-26.04-arm,
+              pkg: apt,
+              arch: aarch64,
+              shell: bash,
+            }
           - {
               os: macos,
               image: macos-latest,
