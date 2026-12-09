@@ -1,6 +1,6 @@
 # sQLux (or QL Sux according to DaveP)
 
-sQLux is a [Sinclair QL](https://en.wikipedia.org/wiki/Sinclair_QL) emulator. It runs on Linux (including Rapsberry Pi), Mac and MS Windows. It is based on uQlx but with SDL2 used as its OS layer.
+sQLux is a [Sinclair QL](https://en.wikipedia.org/wiki/Sinclair_QL) emulator. It runs on Linux (including Rapsberry Pi), Mac and MS Windows. It is based on uQlx but with SDL3 used as its OS layer.
 
 sQLux adds several features over the uQlx base code. See the [Documentation](docs/sqlux.md) for more details.
 
@@ -54,27 +54,22 @@ For more build tips, see Github Actions commands in `.github/workflows/*.yml` de
 ### Debian/Ubuntu
 
 ```
-apt install build-essential cmake git libsdl2-dev
+apt install build-essential cmake git libsdl3-dev
 ```
 ### Fedora
 
 ```
-dnf install cmake gcc gcc-c++ git SDL2-devel
+dnf install cmake gcc gcc-c++ git SDL3-devel
 ```
 
 ## All Platforms
 
-sQLux uses git submodules, so either clone with the `--recursive` argument.
+SDL 3.4 or later is needed for the CRT shader; with older SDL3 versions
+`SHADER` is ignored. The args, inih and sds libraries are downloaded by cmake
+when the build is configured.
 
 ```
-git clone --recursive https://github.com/SinclairQL/sQLux/
-```
-
-or after cloning
-
-```
-git submodule init
-git submodule update
+git clone https://github.com/SinclairQL/sQLux/
 ```
 
 ## Building Linux
@@ -97,7 +92,7 @@ sQLux has switched to using cmake as its build system
    Dependencies are available with [Homebrew](https://brew.sh/)
 
     ```sh
-    brew install cmake sdl2
+    brew install cmake sdl3
     ```
 
 2. Build and test
@@ -146,16 +141,16 @@ configure step, then notarize the app. The CRT shader (`SHADER` in
 
 Instructions based on debian/ubuntu distro, for other distros you will have to modify as appropriate
 
-Download the SDL2 mingw SDK and adapt the following to your environment/version.
-The SDL2 development libraries can be found [here](https://github.com/libsdl-org/SDL/releases):
+Download the SDL3 mingw SDK and adapt the following to your environment/version.
+The SDL3 development libraries can be found [here](https://github.com/libsdl-org/SDL/releases):
 
 ```sh
-    tar xvf SDL2-devel-2.32.8-mingw.tar.gz
-    cd SDL2-2.32.8/
-    sudo make cross
+    tar xvf SDL3-devel-3.4.20-mingw.tar.gz
+    cd SDL3-3.4.20/
+    sudo make install-x86_64 DESTDIR=/usr/x86_64-w64-mingw32
 ```
 
-Now the mingw version of SDL2 is available and we can build sQLux for Win64
+Now the mingw version of SDL3 is available and we can build sQLux for Win64
 
     make mingw64
 
@@ -165,12 +160,12 @@ Install MSYS2 from here https://www.msys2.org/
 
 Run the mingw64 environment
 
-Install the toolchain and SDL2
+Install the toolchain and SDL3
 
 ```sh
     pacman -Sy mingw-w64-x86_64-toolchain
     pacman -Sy mingw-w64-x86_64-cmake
-    pacman -Sy mingw-w64-x86_64-SDL2
+    pacman -Sy mingw-w64-x86_64-sdl3
 ```
 
 Create the build directory and compile

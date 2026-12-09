@@ -45,7 +45,7 @@ UQLX is designed to cooperate neatly with the underlying OS, some of the feature
 
 ## 1.1 System Requirements
 
-Nearly any UNIX or similar system will do, provided you have gcc and SDL2 installed.
+Nearly any UNIX or similar system will do, provided you have gcc and SDL3 installed.
 
 ---
 
@@ -69,7 +69,7 @@ So far the supported machines/OS are:
 - Windows on x86. x86_64
 - MacOS on x86_64, arm64
 
-sQLux requires SDL2 library, so make sure you have installed the development package for that on your distro or OS.
+sQLux requires the SDL3 library, so make sure you have installed the development package for that on your distro or OS.
 It also requires the kacl-cli and/or the git binary to generate correct build version.
 
 To make it
@@ -498,14 +498,14 @@ SOUND = 4
 ```
 
 `JOY1`
-The index into SDL2 for a joystick to emulate connection to the QL through the CTL1 port. An integer in the range 1 to 8. 1 maps to the first joystick detected by SDL2.
+The index into SDL3 for a joystick to emulate connection to the QL through the CTL1 port. An integer in the range 1 to 8. 1 maps to the first joystick detected by SDL3.
 
 ```
 JOY1 = 1
 ```
 
 `JOY2`
-The index into SDL2 for a joystick to emulate connection to the QL through the CTL2 port. An integer in the range 1 to 8. 1 maps to the first joystick detected by SDL2.
+The index into SDL3 for a joystick to emulate connection to the QL through the CTL2 port. An integer in the range 1 to 8. 1 maps to the first joystick detected by SDL3.
 
 ```
 JOY2 = 1
@@ -713,7 +713,7 @@ To prevent visual tearing and flicker, screen buffer transitions are synchronize
 
 ## 5.5 Keyboard
 
-By default sQLux uses scancodes in SDL2, this means the keymap is based on USA keyboard. This is very close to the QL layout and mainly the closest key in physical position is mapped to the equivalent QL key.
+By default sQLux uses scancodes in SDL3, this means the keymap is based on USA keyboard. This is very close to the QL layout and mainly the closest key in physical position is mapped to the equivalent QL key.
 
 This scheme does not take into account international keyboard on the host of international versions of the rom in the emulator. See the `KBD` option to select a British or German keyboard
 
@@ -747,12 +747,12 @@ The same chip is also available as the QLIONT AY (`QLIONT_AY = 1`), without ROM,
 
 ## 5.7 Joystick
 
-SDL2 is used to provide Joystick support. Analogue or digital joysticks are supported. Axis 0 and axis 1 of the joystick are mapped. Moving the joystick generates key presses. All buttons on the joystick are mapped to the fire key.
+SDL3 is used to provide Joystick support. Analogue or digital joysticks are supported. Axis 0 and axis 1 of the joystick are mapped. Moving the joystick generates key presses. All buttons on the joystick are mapped to the fire key.
 As documented by [Sinclair](http://www.dilwyn.me.uk/docs/ebooks/olqlug/QL%20Manual%20-%20Concepts.htm#joystick), Joystick 1 (assumed connected through CTL1) maps to the cursor keys and spacebar. Joystick 2 (assumed connected through CTL2) maps to F1 through to F5.
 
 ## 5.7.1 Known limitations
 
-Currently only devices that are detected by SDL2 as Joysticks are supported. Devices that are _only_ identified as GameControllers are not supported.
+Currently only devices that are detected by SDL3 as Joysticks are supported. Devices that are _only_ identified as Gamepads are not supported.
 
 # 6 Filesystems
 
