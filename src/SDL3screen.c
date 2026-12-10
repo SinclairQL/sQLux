@@ -625,7 +625,10 @@ int QLSDLScreen(void)
 {
 	const char *sysrom = emulatorOptionString("sysrom");
 	SDL_Rect emulatorDestRect;
-	int xRes, yRes;
+	SDL_WindowFlags win_flags = SDL_WINDOW_RESIZABLE;
+	const char *win_size = emulatorOptionString("win_size");
+	int xRes, yRes, w, h;
+	bool shader = true;
 
 	SDL_snprintf(sdl_win_name, 128, "sQLux - %s, %dK", sysrom, RTOP / 1024);
 
@@ -655,8 +658,23 @@ int QLSDLScreen(void)
 	dest_rect.w = xRes;
 	dest_rect.h = yRes;
 
-	ql_window = SDL_CreateWindow(sdl_win_name, xRes, yRes,
-				     SDL_WINDOW_RESIZABLE);
+	/* 1x is one window pixel per QL pixel across, as with SDL2 */
+	w = qlscreen.xres;
+	h = yRes * qlscreen.xres / xRes;
+	if (!strcmp("2x", win_size)) {
+		w *= 2;
+		h *= 2;
+	} else if (!strcmp("3x", win_size)) {
+		w *= 3;
+		h *= 3;
+	} else if (!strcmp("max", win_size)) {
+		win_flags |= SDL_WINDOW_MAXIMIZED;
+	} else if (!strcmp("full", win_size)) {
+		win_flags |= SDL_WINDOW_FULLSCREEN;
+		ql_fullscreen = true;
+	}
+
+	ql_window = SDL_CreateWindow(sdl_win_name, w, h, win_flags);
 
 	if (ql_window == NULL) {
 		SDL_LogError(EMU_LOG_SCREEN, "Failed to Create Window %s\n",
@@ -670,8 +688,10 @@ int QLSDLScreen(void)
 
 	ql_renderer = QLShaderCreateRenderer(ql_window,
 					     emulatorOptionInt("shader"));
-	if (ql_renderer == NULL)
+	if (ql_renderer == NULL) {
 		ql_renderer = SDL_CreateRenderer(ql_window, NULL);
+		shader = false;
+	}
 
 	if (ql_renderer == NULL) {
 		SDL_LogError(EMU_LOG_SCREEN, "Failed to Create Renderer %s\n",
@@ -679,6 +699,7 @@ int QLSDLScreen(void)
 		return 1;
 	}
 
+	SDL_SetRenderVSync(ql_renderer, 1);
 	SDL_SetRenderLogicalPresentation(ql_renderer, xRes, yRes,
 					 SDL_LOGICAL_PRESENTATION_LETTERBOX);
 
@@ -703,6 +724,10 @@ int QLSDLScreen(void)
 			     SDL_GetError());
 		return 1;
 	}
+
+	/* SDL3 filters by default; the CRT shader expects it */
+	if (!shader && !emulatorOptionInt("filter"))
+		SDL_SetTextureScaleMode(ql_texture, SDL_SCALEMODE_NEAREST);
 
 	QLSDLCreatePalette(ql_screen->format);
 	QLSDLCreateIcon(ql_window);
