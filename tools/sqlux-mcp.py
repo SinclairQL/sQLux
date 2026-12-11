@@ -34,7 +34,8 @@ TOOLS = [
     tool(
         "press_key",
         "Press and release a mapped SDL key in sQLux. Names include F1, Return, "
-        "Space, Left and A. Supply Shift explicitly for uppercase letters.",
+        "Space, Left and A. Supply Shift explicitly for uppercase letters. "
+        "Join keys with '+' (for example Left+Space) to hold them together.",
         {
             "key": {"type": "string", "minLength": 1, "maxLength": 63},
             "modifiers": {

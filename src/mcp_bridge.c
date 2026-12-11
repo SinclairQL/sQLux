@@ -21,6 +21,9 @@ enum { KEY = 1, MEMORY, SCREEN_MEMORY, SCREEN_IMAGE };
 enum { OK, INVALID, UNAVAILABLE };
 enum { IDLE, CAPTURE_REQUESTED, CAPTURE_READY };
 
+/* A chord holds several keys at once, as a real keyboard can. */
+#define MCP_MAX_CHORD 8
+
 static int bridge_fd = -1;
 static SDL_AtomicInt capture_state;
 static uint8_t request[12 + 64];
@@ -30,7 +33,8 @@ static uint8_t *payload;
 static size_t response_sent;
 static uint32_t payload_size;
 static int replying;
-static SDL_Keycode held_key;
+static SDL_Keycode held_keys[MCP_MAX_CHORD];
+static int held_count;
 static Uint64 release_at;
 
 static uint32_t get_word(const uint8_t *bytes)
@@ -79,11 +83,16 @@ int mcp_bridge_active(void)
 	return bridge_fd >= 0;
 }
 
+static void release_held_keys(void)
+{
+	while (held_count > 0)
+		QLSDLMCPKey(held_keys[--held_count], 0, 0);
+}
+
 /* Called after the emulation thread has joined. */
 void mcp_bridge_close(void)
 {
-	if (held_key)
-		QLSDLMCPKey(held_key, 0, 0);
+	release_held_keys();
 	if (bridge_fd >= 0)
 		close(bridge_fd);
 	free(payload);
@@ -156,17 +165,48 @@ static int retry_io(void)
 	return errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK;
 }
 
+/* Split "Left+Space" (or "Left,Space") into key codes.  Returns 0 on error. */
+static int parse_chord(char *text, SDL_Keycode *keys)
+{
+	int count = 0;
+	char *name = text;
+
+	while (name) {
+		char *separator = strpbrk(name, "+,");
+		if (separator)
+			*separator = '\0';
+		while (*name == ' ' || *name == '	')
+			++name;
+		char *end = name + strlen(name);
+		while (end > name && (end[-1] == ' ' || end[-1] == '	'))
+			*--end = '\0';
+		if (!*name)
+			return 0;
+
+		SDL_Keycode key = SDL_GetKeyFromName(name);
+		if (key == SDLK_UNKNOWN || (key >= SDLK_LCTRL && key <= SDLK_RGUI))
+			return 0;
+		for (int i = 0; i < count; ++i)
+			if (keys[i] == key)
+				return 0;
+		if (count == MCP_MAX_CHORD)
+			return 0;
+		keys[count++] = key;
+		name = separator ? separator + 1 : NULL;
+	}
+	return count;
+}
+
 /* Runs on the SDL thread. A closed connection requests normal emulator exit. */
 int mcp_bridge_poll(void)
 {
 	if (bridge_fd < 0)
 		return 1;
 
-	if (held_key) {
+	if (held_count) {
 		if (SDL_GetTicks() < release_at)
 			return 1;
-		QLSDLMCPKey(held_key, 0, 0);
-		held_key = SDLK_UNKNOWN;
+		release_held_keys();
 		set_response(OK, 0);
 		replying = 1;
 	}
@@ -222,15 +262,23 @@ int mcp_bridge_poll(void)
 
 	if (op == KEY) {
 		request[sizeof(request) - 1] = 0;
-		SDL_Keycode key = SDL_GetKeyFromName((char *)request + 12);
 		uint32_t duration = get_word(request + 4);
 		uint32_t modifiers = get_word(request + 8);
-		if (key != SDLK_UNKNOWN && !(key >= SDLK_LCTRL && key <= SDLK_RGUI) &&
-		    duration >= 20 && duration <= 1000 && modifiers <= 7 &&
-		    QLSDLMCPKey(key, modifiers, 1)) {
-			held_key = key;
-			release_at = SDL_GetTicks() + duration;
-			return 1;
+		SDL_Keycode keys[MCP_MAX_CHORD];
+		int count = parse_chord((char *)request + 12, keys);
+		if (count && duration >= 20 && duration <= 1000 && modifiers <= 7) {
+			int pressed = 0;
+			for (; pressed < count; ++pressed)
+				if (!QLSDLMCPKey(keys[pressed], modifiers, 1))
+					break;
+			if (pressed == count) {
+				memcpy(held_keys, keys, (size_t)count * sizeof keys[0]);
+				held_count = count;
+				release_at = SDL_GetTicks() + duration;
+				return 1;
+			}
+			while (pressed > 0)
+				QLSDLMCPKey(keys[--pressed], 0, 0);
 		}
 	}
 	set_response(INVALID, 0);
