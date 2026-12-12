@@ -405,6 +405,9 @@ void ExceptionProcessing()
   if(pendingInterrupt!=0 && !doTrace) ProcessInterrupts();
   if(exception!=0)
     {
+      int is_trap;
+      uw32 ret;
+
       if(exception<32 || exception>36) /* tutte le eccezioni
 					  tranne le trap 0-4 */
 	{
@@ -424,10 +427,16 @@ void ExceptionProcessing()
 	  (*m68k_sp)=ssp;
 	}
       ExceptionIn(exception);
+      is_trap = exception >= 32 && exception <= 47;
+      ret = (uintptr_t)pc-(uintptr_t)memBase;
       (*m68k_sp)-=6;
-      WriteLong((*m68k_sp)+2,(uintptr_t)pc-(uintptr_t)memBase);
+      /* stacked in the order of the 68000: PC low, SR, PC high */
+      WriteWord((*m68k_sp)+4,(uw16)ret);
       WriteWord((*m68k_sp),(exception==3)? saved_sr : GetSR());
+      WriteWord((*m68k_sp)+2,(uw16)(ret>>16));
       SetPCX(exception);
+      if (zx_contention && is_trap)
+        zx8301_insn_end((uint32_t)((Ptr)pc-(Ptr)memBase));
       if(exception==3) /* address error */
 	{
 	  (*m68k_sp)-=8;
@@ -513,7 +522,8 @@ void ExecuteLoop(void)  /* fetch and dispatch loop */
       if (zx_contention)
         zx8301_insn(t0, (uint32_t)((Ptr)pc - (Ptr)memBase) - 2, (uw16)code, extra);
       qlux_table[code]();
-      if (zx_contention)
+      /* a TRAP ends in ExceptionProcessing(), once its handler is known */
+      if (zx_contention && (exception < 32 || exception > 47))
         zx8301_insn_end((uint32_t)((Ptr)pc - (Ptr)memBase));
 
       if (ql_cycles >= ql_snapshot_at) {

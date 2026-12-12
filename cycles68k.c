@@ -534,6 +534,9 @@ static void line4(uint16_t op)
 
 	if ((op & 0xFFF0) == 0x4E40) {                          /* TRAP */
 		a = acc_exception();
+		/* As on the 68000: PC low word, SR, PC high word, vector and
+		 * the first two program words of the handler */
+		a.order = "4WWWRRT2T";
 		set(op, &a, 0);
 		return;
 	}
