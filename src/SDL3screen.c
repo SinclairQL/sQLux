@@ -1728,9 +1728,10 @@ void QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 			// Clear the deadkey
 			dkey.action = KEY_ACTION_NONE;
 
-			// Press the key
+			// Press the key, with its modifiers; its release frees it
+			SDLQLKeySent(scancode, replace_mod, dkey.replace_code);
 			queueKey(replace_mod, dkey.replace_code, 0);
-			SDLQLKeyrowChg(dkey.replace_code, pressed);
+			SDLQLKeyEvent(replace_mod, dkey.replace_code, pressed, 1);
 			return;
 		}
 	}
