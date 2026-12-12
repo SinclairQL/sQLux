@@ -46,6 +46,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Microdrives: an empty drive, or none selected, keeps the GAP line of the ZX8302 high, and the gap interrupt is raised by the rising edge of GAP and its mask bit, as in zx8302.v. QDOS can tell that a drive is empty: a program that looked into an empty `mdv2_` (La Abadia del Crimen) hung waiting for a gap
 - Minerva: F3 at the boot menu (dual screen, soft reset) no longer loses the drivers, the WIN_ units and the keyboard. The system variables move (to $30000) and the ROM init hook was already consumed: it is armed again by the `reset` instruction, and the base of the system variables is taken from MT.INF instead of being fixed at $28000
 - Mode 8: FLASH changes every 16 frames, as on a real QL (it changed every 32 redraws of the window, so half as fast at 50 Hz and not tied to the QL frames)
+- Keyboard: a key released after the modifiers had changed (1, then SHIFT, then 1 released, with a keymap where SHIFT+1 is another QL key) released that other key instead, and the first one stayed pressed: it repeated without end or, with `IPC_ROM`, the keyboard stopped answering. The release now frees the QL key sent when the key went down
 
 ## 1.1.1 - 2025-03-12
 ### Changed
