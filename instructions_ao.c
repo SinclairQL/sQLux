@@ -4,6 +4,9 @@
 
 #include "QL68000.h"
 #include "mmodes.h"
+#include "cycles68k.h"
+
+extern uint64_t ql_cycles;      /* iexl_general.c */
 
 void abcd(void)
 {
@@ -2171,8 +2174,11 @@ void moveq(void)
 void muls(void)
 {
 	register w32 *d;
+	w16 s;
 	d = (w32 *)((Ptr)reg + ((code >> 7) & 28));
-	*d = *((w16 *)((Ptr)d + RWO)) * (w32)GetFromEA_w[(code >> 3) & 7]();
+	s = GetFromEA_w[(code >> 3) & 7]();
+	ql_cycles += cycles_mul((uw16)code, (uw16)s);
+	*d = *((w16 *)((Ptr)d + RWO)) * (w32)s;
 	zero = *d == 0;
 	negative = *d < 0;
 	overflow = carry = false;
@@ -2181,9 +2187,11 @@ void muls(void)
 void mulu(void)
 {
 	register uw32 *d;
+	uw16 s;
 	d = (uw32 *)((Ptr)reg + ((code >> 7) & 28));
-	*d = *((uw16 *)((Ptr)d + RWO)) *
-	     (uw32)((uw16)GetFromEA_w[(code >> 3) & 7]());
+	s = (uw16)GetFromEA_w[(code >> 3) & 7]();
+	ql_cycles += cycles_mul((uw16)code, s);
+	*d = *((uw16 *)((Ptr)d + RWO)) * (uw32)s;
 	zero = *d == 0;
 	negative = (w32)(*d) < 0;
 	overflow = carry = false;

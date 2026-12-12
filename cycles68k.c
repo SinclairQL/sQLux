@@ -23,11 +23,11 @@
  *  - ZX8301 memory contention is handled separately (zx8301.c).
  */
 
+#include <string.h>
 #include "cycles68k.h"
 
 uint16_t cyc_table[65536];
 uint8_t  cyc_kind[65536];
-uint8_t  cyc_pw[65536];
 uint16_t cyc_interrupt;
 
 static int cyc_cpu = CYC_CPU_68008;
@@ -39,9 +39,47 @@ enum {
 	EA_AW, EA_AL, EA_PC16, EA_PC8X, EA_IMM, EA_BAD
 };
 
+#define ACC_TOK 24
+
 typedef struct {
 	int in, pw, rb, rw, rl, wb, ww, wl;
+	/* Order of the bus accesses (see set_bus()) */
+	uint8_t tok[ACC_TOK];   /* accesses recorded, in order */
+	int nt;                 /* tokens in tok */
+	int pwd, ind;           /* program words and internal cycles in tok */
+	int p_after_w;          /* the prefetch goes after the writes */
+	int in_first;           /* the internal cycles go before the prefetch */
+	const char *order;      /* fixed order (see bus_fixed()) */
 } Acc;
+
+uint16_t cyc_bus_main[65536];
+uint8_t  cyc_bus_tok[CYC_BUS_POOL];
+static unsigned bus_pool_len;
+/* Bcc and DBcc, chosen by their dynamic cost */
+static uint16_t bus_bcc_taken, bus_bcc_nt_b, bus_bcc_nt_w;
+static uint16_t bus_dbcc_true, bus_dbcc_branch, bus_dbcc_expired;
+
+static void t_add(Acc *a, uint8_t t)
+{
+	if (a->nt < ACC_TOK)
+		a->tok[a->nt++] = t;
+}
+
+static void t_n(Acc *a, int c)          /* internal cycles */
+{
+	while (c > 0) {
+		int k = c > CYC_TK_IDLE ? CYC_TK_IDLE : c;
+		t_add(a, (uint8_t)k);
+		a->ind += k;
+		c -= k;
+	}
+}
+
+static void t_p(Acc *a)                 /* program word */
+{
+	t_add(a, CYC_TK_P);
+	a->pwd++;
+}
 
 static unsigned acc_cycles(const Acc *a)
 {
@@ -65,16 +103,16 @@ static Acc acc_make(int in, int pw)
 
 static void acc_read(Acc *a, int sz)
 {
-	if (sz == SZ_B) a->rb++;
-	else if (sz == SZ_W) a->rw++;
-	else a->rl++;
+	if (sz == SZ_B) { a->rb++; t_add(a, CYC_TK_RB); }
+	else if (sz == SZ_W) { a->rw++; t_add(a, CYC_TK_RW); }
+	else { a->rl++; t_add(a, CYC_TK_RW); t_add(a, CYC_TK_RW); }
 }
 
 static void acc_write(Acc *a, int sz)
 {
-	if (sz == SZ_B) a->wb++;
-	else if (sz == SZ_W) a->ww++;
-	else a->wl++;
+	if (sz == SZ_B) { a->wb++; t_add(a, CYC_TK_WB); }
+	else if (sz == SZ_W) { a->ww++; t_add(a, CYC_TK_WW); }
+	else { a->wl++; t_add(a, CYC_TK_WW); t_add(a, CYC_TK_WW); }
 }
 
 /* ------------------------------------------------------------------ */
@@ -141,8 +179,13 @@ static int ea_internal(int ea)
 /* Table 8-1: effective address calculation + operand read */
 static void ea_read(Acc *a, int ea, int sz)
 {
-	a->pw += ea_ext_words(ea, sz);
+	int i, ext = ea_ext_words(ea, sz);
+
+	a->pw += ext;
 	a->in += ea_internal(ea);
+	t_n(a, ea_internal(ea));
+	for (i = 0; i < ext; i++)
+		t_p(a);
 	if (ea_is_mem(ea))
 		acc_read(a, sz);
 }
@@ -161,18 +204,101 @@ static Acc acc_exception(void)
 	return a;
 }
 
+/* Offset of a sequence of tokens in cyc_bus_tok (equal sequences are
+ * shared) */
+static uint16_t bus_intern(const uint8_t *t, int n)
+{
+	unsigned i;
+
+	for (i = 0; i + (unsigned)n < bus_pool_len; ) {
+		unsigned len = 0;
+		while (cyc_bus_tok[i + len])
+			len++;
+		if (len == (unsigned)n && !memcmp(cyc_bus_tok + i, t, (size_t)n))
+			return (uint16_t)i;
+		i += len + 1;
+	}
+	if (bus_pool_len + (unsigned)n + 1 > CYC_BUS_POOL)
+		return 0;               /* (the pool is large enough) */
+	i = bus_pool_len;
+	memcpy(cyc_bus_tok + i, t, (size_t)n);
+	cyc_bus_tok[i + n] = 0;
+	bus_pool_len += (unsigned)n + 1;
+	return (uint16_t)i;
+}
+
+/* Fixed order: P program word, T program word at the destination of a
+ * jump, 1-9 internal cycles, r/R read byte/word, w/W write byte/word, D any
+ * number of data accesses */
+static uint16_t bus_fixed(const char *s)
+{
+	uint8_t t[17];
+	int n = 0;
+
+	if (strchr(s, 'T'))
+		t[n++] = CYC_TK_JUMP;
+	for (; *s && n < 17; s++) {
+		switch (*s) {
+		case 'P': t[n++] = CYC_TK_P; break;
+		case 'r': t[n++] = CYC_TK_RB; break;
+		case 'R': t[n++] = CYC_TK_RW; break;
+		case 'w': t[n++] = CYC_TK_WB; break;
+		case 'W': t[n++] = CYC_TK_WW; break;
+		case 'D': t[n++] = CYC_TK_D; break;
+		case 'T': t[n++] = CYC_TK_PT; break;
+		default:  t[n++] = (uint8_t)(*s - '0'); break;
+		}
+	}
+	return bus_intern(t, n);
+}
+
+/*
+ * Order of the bus accesses of an opcode, as in the Tom Harte 68000 tests:
+ * the accesses recorded by the decoder (effective address calculation,
+ * extension words, reads and writes), with the program words not recorded
+ * yet (prefetch) before the first write, or at the end with p_after_w, and
+ * the internal cycles not recorded yet after the prefetch, or before it
+ * with in_first. Bcc and DBcc have their orders in cyc_bus_order().
+ */
+static void set_bus(uint16_t op, const Acc *a, int kind)
+{
+	uint8_t t[ACC_TOK + 16];
+	int i, n = 0, p = a->pw - a->pwd, in = a->in - a->ind;
+
+	if (kind == CYC_K_BCC || kind == CYC_K_DBCC) {
+		cyc_bus_main[op] = 0;
+		return;
+	}
+	if (kind == CYC_K_SCC) {
+		cyc_bus_main[op] = bus_fixed("P");
+		return;
+	}
+	if (a->order) {
+		cyc_bus_main[op] = bus_fixed(a->order);
+		return;
+	}
+	for (i = 0; i < a->nt; i++) {
+		uint8_t k = a->tok[i];
+		if ((k == CYC_TK_WB || k == CYC_TK_WW) && !a->p_after_w)
+			for (; p > 0; p--)
+				t[n++] = CYC_TK_P;
+		t[n++] = k;
+	}
+	if (!a->in_first)
+		for (; p > 0; p--)
+			t[n++] = CYC_TK_P;
+	for (; in > 0; in -= t[n - 1])
+		t[n++] = (uint8_t)(in > CYC_TK_IDLE ? CYC_TK_IDLE : in);
+	for (; p > 0; p--)
+		t[n++] = CYC_TK_P;
+	cyc_bus_main[op] = bus_intern(t, n);
+}
+
 static void set(uint16_t op, const Acc *a, int kind)
 {
+	set_bus(op, a, kind);
 	cyc_table[op] = (uint16_t)acc_cycles(a);
 	cyc_kind[op] = (uint8_t)kind;
-	/* Bcc/DBcc/Scc keep their cost in the dynamic part; their typical
-	 * program fetch is used for memory contention. */
-	if (kind == CYC_K_BCC || kind == CYC_K_DBCC)
-		cyc_pw[op] = 2;
-	else if (kind == CYC_K_SCC)
-		cyc_pw[op] = 1;
-	else
-		cyc_pw[op] = (uint8_t)a->pw;
 }
 
 static void set_illegal(uint16_t op)
@@ -225,9 +351,12 @@ static void op_extended(uint16_t op, int sz)
 	Acc a = acc_make(0, 1);
 	if (op & 0x0008) {                  /* -(Ay),-(Ax) */
 		a.in = 2;
+		t_n(&a, 2);
 		acc_read(&a, sz);
 		acc_read(&a, sz);
 		acc_write(&a, sz);
+		if (sz == SZ_L)
+			a.order = "2RRRRWPW";
 	} else if (sz == SZ_L) {
 		a.in = 4;                       /* 8(1/0) */
 	}
@@ -242,6 +371,8 @@ static void line0(uint16_t op)
 		Acc a = acc_make(0, 2);
 		int n = (op & 0x0040) ? 4 : 2;
 		if (op & 0x0080) a.wb = n; else a.rb = n;
+		a.order = (op & 0x0080) ? (n == 4 ? "PwwwwP" : "PwwP")
+					: (n == 4 ? "PrrrrP" : "PrrP");
 		set(op, &a, CYC_K_NONE);
 		return;
 	}
@@ -268,6 +399,7 @@ static void line0(uint16_t op)
 	if ((op & 0x0F00) == 0x0800) {                  /* static bit */
 		int t = (op >> 6) & 3;
 		Acc a = acc_make(0, 2);
+		t_p(&a);                        /* bit number */
 		if (ea == EA_DN) {
 			static const int in_dn[4] = { 2, 4, 6, 4 };
 			a.in = in_dn[t];
@@ -296,6 +428,7 @@ static void line0(uint16_t op)
 		if (ea == EA_IMM) {                     /* a CCR / SR */
 			if ((t == 0 || t == 1 || t == 5) && sz != SZ_L) {
 				a = acc_make(8, 3);     /* 20(3/0) */
+				a.order = "P8PP";
 				set(op, &a, CYC_K_NONE);
 			} else {
 				set_illegal(op);
@@ -308,6 +441,9 @@ static void line0(uint16_t op)
 			if (sz == SZ_L)
 				a.in = (t == 6) ? 2 : 4;
 		} else if (ea_is_mem_alt(ea)) {
+			t_p(&a);                /* immediate data */
+			if (sz == SZ_L)
+				t_p(&a);
 			ea_read(&a, ea, sz);
 			if (t != 6)
 				acc_write(&a, sz);
@@ -336,11 +472,21 @@ static void line_move(uint16_t op)
 
 	ea_read(&a, src, sz);
 	if (!ea_is_reg(dst)) {
+		int i;
 		/* Tables 8-2/8-3: write; no extra cycles for a -(An) destination */
-		acc_write(&a, sz);
 		a.pw += ea_ext_words(dst, sz);
-		if (dst == EA_D8X)
+		if (dst == EA_D8X) {
 			a.in += 2;
+			t_n(&a, 2);
+		}
+		/* the prefetch goes before the write to -(An), and the second
+		 * word of an absolute long address after it when the source
+		 * is in memory */
+		for (i = 0; i < ea_ext_words(dst, sz) &&
+			    (i < 1 || !ea_is_mem(src)); i++)
+			t_p(&a);
+		acc_write(&a, sz);
+		a.p_after_w = (dst != EA_PD);
 	}
 	set(op, &a, CYC_K_NONE);
 }
@@ -375,9 +521,11 @@ static void line4(uint16_t op)
 	case 0x4E73:                                            /* RTE */
 	case 0x4E77:                                            /* RTR */
 		a = acc_make(0, 2); a.rw = 1; a.rl = 1;
+		a.order = "RRRTT";
 		set(op, &a, 0); return;
 	case 0x4E75:                                            /* RTS */
 		a = acc_make(0, 2); a.rl = 1;
+		a.order = "RRTT";
 		set(op, &a, 0); return;
 	case 0x4E76: a = acc_make(0, 1);   set(op, &a, 0); return; /* TRAPV */
 	default: break;
@@ -390,11 +538,13 @@ static void line4(uint16_t op)
 	}
 	if ((op & 0xFFF8) == 0x4E50) {                          /* LINK */
 		a = acc_make(0, 2); a.wl = 1;
+		a.order = "PWWP";
 		set(op, &a, 0);
 		return;
 	}
 	if ((op & 0xFFF8) == 0x4E58) {                          /* UNLK */
 		a = acc_make(0, 1); a.rl = 1;
+		a.order = "RRP";
 		set(op, &a, 0);
 		return;
 	}
@@ -404,17 +554,23 @@ static void line4(uint16_t op)
 		return;
 	}
 	if ((op & 0xFF80) == 0x4E80) {                          /* JSR / JMP */
-		static const int jmp_in[7] = { 0, 2, 2, 2, 0, 2, 2 };
-		static const int jmp_pw[7] = { 2, 2, 3, 2, 3, 2, 3 };
+		static const int jmp_in[7] = { 0, 2, 6, 2, 0, 2, 6 };
+		static const int jmp_pw[7] = { 2, 2, 2, 2, 3, 2, 2 };
 		static const int jsr_in[7] = { 0, 2, 6, 2, 0, 2, 6 };
 		static const int jsr_pw[7] = { 2, 2, 2, 2, 3, 2, 2 };
+		static const char *const jmp_order[7] = {
+			"TT", "2TT", "6TT", "2TT", "PTT", "2TT", "6TT" };
+		static const char *const jsr_order[7] = {
+			"TWWT", "2TWWT", "6TWWT", "2TWWT", "PTWWT", "2TWWT", "6TWWT" };
 		int i = ctrl_index(ea);
 		if (i < 0) { set_illegal(op); return; }
 		if (op & 0x0040) {                              /* JMP */
 			a = acc_make(jmp_in[i], jmp_pw[i]);
+			a.order = jmp_order[i];
 		} else {                                        /* JSR */
 			a = acc_make(jsr_in[i], jsr_pw[i]);
 			a.wl = 1;
+			a.order = jsr_order[i];
 		}
 		set(op, &a, 0);
 		return;
@@ -427,9 +583,12 @@ static void line4(uint16_t op)
 	if ((op & 0xFFC0) == 0x4840) {                          /* PEA */
 		int i = ctrl_index(ea);
 		if (i < 0) { set_illegal(op); return; }
+		static const char *const pea_order[7] = {
+			"PWW", "PPWW", "2P2PWW", "PWWP", "PPWWP", "PPWW", "2P2PWW" };
 		a = acc_make((ea == EA_D8X || ea == EA_PC8X) ? 4 : 0,
 			     1 + ea_ext_words(ea, SZ_L));
 		a.wl = 1;
+		a.order = pea_order[i];
 		set(op, &a, 0);
 		return;
 	}
@@ -448,6 +607,9 @@ static void line4(uint16_t op)
 			     2 + ea_ext_words(ea, SZ_W));
 		if (to_reg)
 			a.rw = 1;       /* extra read at the end (table 8-10) */
+		a.order = (ea == EA_D8X || ea == EA_PC8X) ? "P2PDP"
+			: (ea == EA_AL) ? "PPPDP"
+			: ea_ext_words(ea, SZ_W) ? "PPDP" : "PDP";
 		set(op, &a, is_l ? CYC_K_MOVEM_L : CYC_K_MOVEM_W);
 		return;
 	}
@@ -456,6 +618,8 @@ static void line4(uint16_t op)
 		if (i < 0) { set_illegal(op); return; }
 		a = acc_make((ea == EA_D8X || ea == EA_PC8X) ? 4 : 0,
 			     1 + ea_ext_words(ea, SZ_L));
+		if (ea == EA_D8X || ea == EA_PC8X)
+			a.order = "2P2P";
 		set(op, &a, 0);
 		return;
 	}
@@ -482,6 +646,7 @@ static void line4(uint16_t op)
 		if (ea == EA_BAD || ea == EA_AN) { set_illegal(op); return; }
 		a = acc_make(4, 2);
 		ea_read(&a, ea, SZ_W);
+		a.in_first = 1;
 		set(op, &a, 0);
 		return;
 	}
@@ -506,6 +671,7 @@ static void line4(uint16_t op)
 			a = acc_make(2, 1);
 			ea_read(&a, ea, SZ_B);
 			acc_write(&a, SZ_B);
+			a.p_after_w = 1;
 		} else {
 			set_illegal(op);
 			return;
@@ -588,10 +754,12 @@ static void line6(uint16_t op)
 
 	if (cc == 0) {                                          /* BRA */
 		a = acc_make(2, 2);
+		a.order = "2TT";
 		set(op, &a, 0);
 	} else if (cc == 1) {                                   /* BSR */
 		a = acc_make(2, 2);
 		a.wl = 1;
+		a.order = "2WWTT";
 		set(op, &a, 0);
 	} else {                                                /* Bcc */
 		a = acc_make(0, 0);
@@ -619,17 +787,16 @@ static void line8_c(uint16_t op, int is_and)
 			/* DIVU 140(1/0)+ / DIVS 158(1/0)+ (worst case) */
 			a = acc_make(opmode == 3 ? 136 : 154, 1);
 			ea_read(&a, ea, SZ_W);
+			a.in_first = 1;
 			set(op, &a, 0);
 		} else {
 			/* MULU/MULS 38+2n(1/0)+ */
 			a = acc_make(34, 1);
 			ea_read(&a, ea, SZ_W);
-			if (ea == EA_DN) {
+			if (ea == EA_DN)
 				set(op, &a, opmode == 3 ? CYC_K_MULU : CYC_K_MULS);
-			} else {
-				a.in += 16;     /* n = 8 on average */
+			else    /* + cycles_mul() when the operand is read */
 				set(op, &a, 0);
-			}
 		}
 		return;
 	}
@@ -759,6 +926,14 @@ void cycles_init(int cpu)
 	unsigned op;
 
 	cyc_cpu = cpu;
+	cyc_bus_tok[0] = 0;             /* offset 0: no accesses */
+	bus_pool_len = 1;
+	bus_bcc_taken = bus_fixed("2TT");
+	bus_bcc_nt_b = bus_fixed("4P");
+	bus_bcc_nt_w = bus_fixed("4PP");
+	bus_dbcc_true = bus_fixed("4PP");
+	bus_dbcc_branch = bus_fixed("2TT");
+	bus_dbcc_expired = bus_fixed("2PPP");   /* reads the destination too */
 
 	/* Precomputed dynamic costs */
 	a = acc_make(2, 2); c_bcc_taken = acc_cycles(&a);       /* 10(2/0) */
@@ -868,6 +1043,34 @@ static unsigned divs_cycles(int32_t dividend, int16_t divisor)
 		aquot <<= 1;
 	}
 	return mcycles * 2;
+}
+
+unsigned cycles_mul(uint16_t op, uint16_t src)
+{
+	uint32_t x = (uint32_t)src << 1;
+
+	if (((op >> 3) & 7) == 0)       /* Dn: in cycles_dynamic() */
+		return 0;
+	if (op & 0x0100)                /* MULS */
+		return 2u * popcount16((x ^ (x >> 1)) & 0xFFFF);
+	return 2u * popcount16(src);
+}
+
+unsigned cyc_bus_order(uint16_t op, unsigned extra)
+{
+	switch (cyc_kind[op]) {
+	case CYC_K_BCC:
+		if (extra == c_bcc_taken)
+			return bus_bcc_taken;
+		return (op & 0xFF) ? bus_bcc_nt_b : bus_bcc_nt_w;
+	case CYC_K_DBCC:
+		if (extra == c_dbcc_branch)
+			return bus_dbcc_branch;
+		return (extra == c_dbcc_expired) ? bus_dbcc_expired
+						 : bus_dbcc_true;
+	default:
+		return cyc_bus_main[op];
+	}
 }
 
 unsigned cycles_dynamic(uint16_t op, int cond, const int32_t *dregs,
