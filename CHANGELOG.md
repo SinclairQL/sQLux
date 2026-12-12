@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Mode 8: FLASH changes every 16 frames, as on a real QL (it changed every 32 redraws of the window, so half as fast at 50 Hz and not tied to the QL frames)
 - Keyboard: a key released after the modifiers had changed (1, then SHIFT, then 1 released, with a keymap where SHIFT+1 is another QL key) released that other key instead, and the first one stayed pressed: it repeated without end or, with `IPC_ROM`, the keyboard stopped answering. The release now frees the QL key sent when the key went down
 - `IPC_ROM`: a keypad key released with NUM LOCK off was not converted like its press, so the key it stands for (END for 1, a cursor key for 2, 4, 6 and 8...) stayed pressed
+- Keyboard without `IPC_ROM`: when the QL did not read the keyboard for a while, the 50th key pressed emptied the queue of keys and all of them were lost. Now the IPC keeps the first 7 keys and loses the ones after them, as the 8049 does on a QL
 
 ## 1.1.1 - 2025-03-12
 ### Changed
