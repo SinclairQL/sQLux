@@ -96,6 +96,9 @@ static uint64_t snap_base = 0;         // cycle of the frame interrupt
 static uint64_t snap_frame_len = 0;    // cycles per frame (0 = unlimited speed)
 static bool snapshot_blank = false;
 static int snapshot_mode = 4;
+// Mode 8 flash: the ZX8301 changes it every 16 frames
+static unsigned snap_frames = 0;       // frames started
+static bool snap_flash[2] = { false, false }; // flash phase of each buffer
 
 static uint64_t snap_time_for_line(int line)
 {
@@ -225,6 +228,7 @@ void QLSDLFrameStart(uint64_t now, uint64_t frame_len)
 
 	snap_line = 0;
 	snap_active = true;
+	snap_flash[snap_back] = (++snap_frames & BIT(4)) != 0;
 	snap_base = now;
 	snap_frame_len = frame_len;
 	ql_snapshot_at = snap_time_for_line(0);
@@ -777,14 +781,12 @@ void QLSDLCreatePalette(SDL_PixelFormat format)
 	}
 }
 
-// frame counter for flash
-static int curframe = 0;
-
 static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 					uint8_t *emulatorScreenPtr,
 					uint8_t *emulatorScreenPtrEnd,
 					const uint8_t *line_mode,
-					const uint8_t *line_blank)
+					const uint8_t *line_blank,
+					bool flash)
 {
 	int line = 0;
 
@@ -825,7 +827,7 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 
 				uint32_t x = SDLcolors[color];
 
-				if ((curframe & BIT(5)) && flashon) {
+				if (flash && flashon) {
 					x = flashbg;
 				}
 
@@ -863,10 +865,6 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 	}
 		line++;
 	}
-
-	// frame counter for flash
-	curframe++;
-	curframe %= 64;
 }
 
 static void QLSDLUpdatePixelBuffer()
@@ -884,7 +882,7 @@ static void QLSDLUpdatePixelBuffer()
 
 	emulatorUpdatePixelBufferQL(ql_screen->pixels, emulatorScreenPtr,
 				    emulatorScreenPtrEnd, snap_mode[front],
-				    snap_blank[front]);
+				    snap_blank[front], snap_flash[front]);
 
 	if (SDL_MUSTLOCK(ql_screen)) {
 		SDL_UnlockSurface(ql_screen);
