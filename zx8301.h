@@ -57,6 +57,8 @@ void     zx8301_frame(uint64_t now, int speed);
  * the next one */
 void     zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned op, unsigned extra);
 void     zx8301_insn_end(uint32_t next_pc);
+/* An interrupt accepted at cycle t0, ended by zx8301_insn_end() */
+void     zx8301_irq(uint64_t t0);
 /* Data access of 'bytes' bytes; 'wait': to the internal RAM or a read of
  * the peripheral registers (waits for the ZX8301) */
 void     zx8301_data(int wait, unsigned bytes, int is_write);

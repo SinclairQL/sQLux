@@ -321,6 +321,14 @@ void zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned op, unsigned extra)
 	zx_run(0);
 }
 
+void zx8301_irq(uint64_t t0)
+{
+	zx_bus_t = t0;
+	zx_jump_ndata = 0;
+	zx_jump = cyc_bus_tok + cyc_bus_irq + 1;
+	zx_tok = NULL;
+}
+
 void zx8301_insn_end(uint32_t next_pc)
 {
 	if (zx_jump) {

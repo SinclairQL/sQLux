@@ -170,13 +170,21 @@ void ProcessInterrupts(void)
 	  usp=(*m68k_sp);
 	  (*m68k_sp)=ssp;
 	}
+      uint64_t t0 = ql_cycles;
+      uw32 ret = (Ptr)pc-(Ptr)memBase;
       ql_cycles += cyc_interrupt;
+      if (zx_contention)
+        zx8301_irq(t0);
       hw_trace_irq_taken[pendingInterrupt & 7]++;
       ExceptionIn(24+pendingInterrupt);
-      WriteLong((*m68k_sp)-4,(Ptr)pc-(Ptr)memBase);
+      /* stacked in the order of the 68000: PC low, SR, PC high */
+      WriteWord((*m68k_sp)-2,(uw16)ret);
+      WriteWord((*m68k_sp)-6,GetSR());
+      WriteWord((*m68k_sp)-4,(uw16)(ret>>16));
       (*m68k_sp)-=6;
-      WriteWord(*m68k_sp,GetSR());
       SetPCX(24+pendingInterrupt);
+      if (zx_contention)
+        zx8301_insn_end((uint32_t)((Ptr)pc-(Ptr)memBase));
       iMask=pendingInterrupt;
       /* the request stays while its source is pending (level 2 and 5) */
       ql_irq_accepted(iMask);
