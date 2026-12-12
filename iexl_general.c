@@ -495,13 +495,18 @@ void ExecuteLoop(void)  /* fetch and dispatch loop */
 #endif
 
       uint64_t t0 = ql_cycles;
+      unsigned extra = 0;
       code = RW(pc++) & 0xffff;
       ql_cycles += cyc_table[code];
-      if (cyc_kind[code])
-        ql_cycles += cycles_extra((uw16)code);
+      if (cyc_kind[code]) {
+        extra = cycles_extra((uw16)code);
+        ql_cycles += extra;
+      }
       if (zx_contention)
-        zx8301_insn(t0, (uint32_t)((Ptr)pc - (Ptr)memBase) - 2, cyc_pw[code]);
+        zx8301_insn(t0, (uint32_t)((Ptr)pc - (Ptr)memBase) - 2, (uw16)code, extra);
       qlux_table[code]();
+      if (zx_contention)
+        zx8301_insn_end((uint32_t)((Ptr)pc - (Ptr)memBase));
 
       if (ql_cycles >= ql_snapshot_at) {
           ql_snapshot_at = UINT64_MAX;

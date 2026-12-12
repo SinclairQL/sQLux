@@ -32,8 +32,8 @@ static void address_error(aw32 addr, int is_write)
 /* ZX8301 contention on the internal RAM (see zx8301.c) */
 #define ZX_CONTEND(addr, n, w)                                                 \
 	do {                                                                   \
-		if (zx_contention && zx8301_is_ram(addr))                      \
-			zx8301_ram((n), (w));                                  \
+		if (zx_contention)                                             \
+			zx8301_data(zx8301_is_ram(addr), (n), (w));            \
 	} while (0)
 
 /* Reads of the peripheral registers ($18000-$1BFFF) wait for the ZX8301 as
@@ -44,7 +44,7 @@ static void address_error(aw32 addr, int is_write)
 #define ZX_CONTEND_IO(n, w)                                                    \
 	do {                                                                   \
 		if (zx_contention)                                             \
-			zx8301_ram((n), (w));                                  \
+			zx8301_data(1, (n), (w));                              \
 	} while (0)
 
 /* Screen capture: the line the beam is scanning (SDL3screen.c) */

@@ -52,10 +52,14 @@ uint64_t zx8301_line_time(uint64_t frame_start, uint64_t frame_len,
 /* Vertical sync: a frame starts at cycle 'now'. speed as in unixstuff.c */
 void     zx8301_frame(uint64_t now, int speed);
 
-/* Start of an instruction: bus time and program fetch from RAM */
-void     zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned prog_words);
-/* Data access of 'bytes' bytes to the internal RAM */
-void     zx8301_ram(unsigned bytes, int is_write);
+/* Start of the instruction 'op' at cycle t0 and address pc_addr ('extra':
+ * its dynamic cost, see cyc_bus_order()), and its end with the address of
+ * the next one */
+void     zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned op, unsigned extra);
+void     zx8301_insn_end(uint32_t next_pc);
+/* Data access of 'bytes' bytes; 'wait': to the internal RAM or a read of
+ * the peripheral registers (waits for the ZX8301) */
+void     zx8301_data(int wait, unsigned bytes, int is_write);
 
 static inline int zx8301_is_ram(uint32_t addr)
 {

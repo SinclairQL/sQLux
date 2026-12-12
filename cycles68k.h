@@ -40,11 +40,34 @@ enum {
 extern uint16_t cyc_table[65536];
 /* Dynamic kind of every opcode (CYC_K_NONE for most of them) */
 extern uint8_t  cyc_kind[65536];
-/* Program words read by every opcode (opcode, extension words and
- * prefetch), used for memory contention when code runs from RAM */
-extern uint8_t  cyc_pw[65536];
 /* Cost of accepting an autovectored interrupt */
 extern uint16_t cyc_interrupt;
+
+/*
+ * Order of the bus accesses of every opcode, used for memory contention:
+ * cyc_bus_order() gives the offset in cyc_bus_tok of a sequence of tokens
+ * ended by 0. A sequence that starts with CYC_TK_JUMP also reads program
+ * words at the destination of a jump. Accesses are those of the 68000
+ * (words): the 68008 makes two byte accesses of every word access.
+ */
+#define CYC_TK_IDLE  0x3F       /* 1..CYC_TK_IDLE: cycles without access */
+#define CYC_TK_P     0x40       /* program word (extension or prefetch) */
+#define CYC_TK_RB    0x41       /* data read, byte */
+#define CYC_TK_RW    0x42       /* data read, word */
+#define CYC_TK_WB    0x43       /* data write, byte */
+#define CYC_TK_WW    0x44       /* data write, word */
+#define CYC_TK_D     0x45       /* any number of data accesses (MOVEM) */
+#define CYC_TK_PT    0x46       /* program word at the destination */
+#define CYC_TK_JUMP  0x47       /* (first token) the sequence has CYC_TK_PT */
+#define CYC_BUS_POOL 2048
+extern uint16_t cyc_bus_main[65536];
+extern uint8_t  cyc_bus_tok[CYC_BUS_POOL];
+/* MULU/MULS with the operand in memory: dynamic part of the cost, once the
+ * operand 'src' is read (0 for a register operand) */
+unsigned cycles_mul(uint16_t op, uint16_t src);
+
+/* 'extra': what cycles_extra() gave for it (Bcc and DBcc), or 0 */
+unsigned cyc_bus_order(uint16_t op, unsigned extra);
 
 /* Build the tables for CYC_CPU_68000 or CYC_CPU_68008 */
 void cycles_init(int cpu);

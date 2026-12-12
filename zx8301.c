@@ -25,8 +25,13 @@
  *     is always at least one wait state.
  *   - ROM, writes to the peripheral registers and expansion RAM are not
  *     affected.
+ *   - Every bus access of an instruction (program words, data, internal
+ *     cycles between them) happens in the order of the 68000 (cycles68k.h),
+ *     so a data access starts at the cycle it does on a real QL.
  */
 
+#include <stddef.h>
+#include "cycles68k.h"
 #include "zx8301.h"
 
 /* ---- Contention parameters (ql_timing) ---- */
@@ -221,39 +226,128 @@ static unsigned zx_wait(uint64_t t, int is_write)
 	return wait;
 }
 
-void zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned prog_words)
-{
-	zx_bus_t = t0;
+/* Bus accesses of the current instruction, in the order of cycles68k.h */
+static const uint8_t *zx_tok;           /* next access, NULL: none */
+static int zx_prog_ram;                 /* program read from the internal RAM */
+/* A jump does its accesses at its end, when its destination is known */
+static const uint8_t *zx_jump;          /* its accesses, NULL: none */
+static int zx_dest_ram;                 /* destination in the internal RAM */
+#define ZX_JUMP_DATA 4
+static struct {
+	uint8_t wait, bytes, is_write;
+} zx_jump_data[ZX_JUMP_DATA];           /* its data accesses */
+static int zx_jump_ndata;
 
-	/* Program fetch from the internal RAM: 2 bytes per word */
-	if (prog_words && zx8301_is_ram(pc_addr)) {
-		unsigned i, total = 0;
-		for (i = 0; i < 2 * prog_words; i++) {
-			unsigned w = zx_wait(zx_bus_t, 0);
-			total += w;
-			zx_bus_t += ZX_CPU_ACCESS + w;
-		}
-		ql_cycles += total;
-		zx8301_wait_total += total;
+/* One byte access at the bus time; 'wait': it waits for the ZX8301 */
+static void zx_byte(int wait, int is_write)
+{
+	if (wait) {
+		unsigned w = zx_wait(zx_bus_t, is_write);
+		zx_bus_t += ZX_CPU_ACCESS + w;
+		ql_cycles += w;
+		zx8301_wait_total += w;
+	} else {
+		zx_bus_t += ZX_CPU_ACCESS;
 	}
 }
 
-void zx8301_ram(unsigned bytes, int is_write)
+/* Program words and internal cycles up to the next data access, or up to
+ * the end with 'all' */
+static void zx_run(int all)
 {
-	unsigned i, total = 0;
-
-	/* Access outside an instruction (e.g. exception stacking) or a very
-	 * long instruction: resynchronise with the clock. ql_cycles already
-	 * includes the whole current instruction, so the bus is never ahead
-	 * of it. */
-	if (zx_bus_t + 1024 < ql_cycles || zx_bus_t > ql_cycles)
-		zx_bus_t = ql_cycles;
-
-	for (i = 0; i < bytes; i++) {
-		unsigned w = zx_wait(zx_bus_t, is_write);
-		total += w;
-		zx_bus_t += ZX_CPU_ACCESS + w;
+	for (; *zx_tok; zx_tok++) {
+		uint8_t t = *zx_tok;
+		if (t <= CYC_TK_IDLE) {
+			zx_bus_t += t;
+		} else if (t == CYC_TK_P || t == CYC_TK_PT) {
+			int ram = (t == CYC_TK_P) ? zx_prog_ram : zx_dest_ram;
+			zx_byte(ram, 0);
+			zx_byte(ram, 0);
+		} else if (!all) {
+			return;
+		} else if (t != CYC_TK_D) {
+			/* data access not reported (no waits) */
+			zx_bus_t += (t == CYC_TK_RW || t == CYC_TK_WW) ?
+					    2 * ZX_CPU_ACCESS : ZX_CPU_ACCESS;
+		}
 	}
-	ql_cycles += total;
-	zx8301_wait_total += total;
+}
+
+/* Resynchronise with the clock after an access outside an instruction
+ * (e.g. exception stacking) or a very long instruction. ql_cycles already
+ * includes the whole current instruction, so the bus is never ahead of it. */
+static int zx_resync(void)
+{
+	if (zx_bus_t + 1024 < ql_cycles || zx_bus_t > ql_cycles) {
+		zx_bus_t = ql_cycles;
+		return 1;
+	}
+	return 0;
+}
+
+/* Data access at its place in the order of the instruction */
+static void zx_data(int wait, unsigned bytes, int is_write)
+{
+	unsigned i;
+
+	if (zx_resync())
+		zx_tok = NULL;
+	if (zx_tok) {
+		zx_run(0);
+		/* the tokens of this access */
+		for (i = 0; i < bytes && *zx_tok >= CYC_TK_RB &&
+			    *zx_tok <= CYC_TK_WW; zx_tok++)
+			i += (*zx_tok == CYC_TK_RW || *zx_tok == CYC_TK_WW) ? 2 : 1;
+	}
+	for (i = 0; i < bytes; i++)
+		zx_byte(wait, is_write);
+}
+
+void zx8301_insn(uint64_t t0, uint32_t pc_addr, unsigned op, unsigned extra)
+{
+	const uint8_t *tok = cyc_bus_tok + cyc_bus_order((uint16_t)op, extra);
+
+	zx_bus_t = t0;
+	zx_prog_ram = zx8301_is_ram(pc_addr);
+	zx_dest_ram = zx_prog_ram;
+	zx_jump_ndata = 0;
+	if (*tok == CYC_TK_JUMP) {
+		zx_jump = tok + 1;
+		zx_tok = NULL;
+		return;
+	}
+	zx_jump = NULL;
+	zx_tok = tok;
+	zx_run(0);
+}
+
+void zx8301_insn_end(uint32_t next_pc)
+{
+	if (zx_jump) {
+		int i;
+
+		zx_tok = zx_jump;
+		zx_jump = NULL;
+		zx_dest_ram = zx8301_is_ram(next_pc);
+		for (i = 0; i < zx_jump_ndata; i++)
+			zx_data(zx_jump_data[i].wait, zx_jump_data[i].bytes,
+				zx_jump_data[i].is_write);
+	}
+	if (zx_tok) {
+		zx_resync();
+		zx_run(1);
+		zx_tok = NULL;
+	}
+}
+
+void zx8301_data(int wait, unsigned bytes, int is_write)
+{
+	if (zx_jump && zx_jump_ndata < ZX_JUMP_DATA) {
+		zx_jump_data[zx_jump_ndata].wait = (uint8_t)wait;
+		zx_jump_data[zx_jump_ndata].bytes = (uint8_t)bytes;
+		zx_jump_data[zx_jump_ndata].is_write = (uint8_t)is_write;
+		zx_jump_ndata++;
+		return;
+	}
+	zx_data(wait, bytes, is_write);
 }
