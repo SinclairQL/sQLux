@@ -1071,6 +1071,38 @@ static void SDLQLKeyEvent(int mod, int code, int pressed, int hle_row)
 	}
 }
 
+/*
+ * QL key sent when each host key went down. Its release must free that same
+ * key, even if the modifiers have changed meanwhile: e.g. 1 pressed, then
+ * shift pressed and 1 released would be looked up in the map as shift+1.
+ */
+static struct {
+	bool down;
+	int mod;
+	int code;
+} key_sent[SDL_SCANCODE_COUNT];
+
+static bool SDLQLKeySentValid(SDL_Scancode scancode)
+{
+	return (scancode > SDL_SCANCODE_UNKNOWN) &&
+	       (scancode < SDL_SCANCODE_COUNT);
+}
+
+static void SDLQLKeySent(SDL_Scancode scancode, int mod, int code)
+{
+	if (!SDLQLKeySentValid(scancode))
+		return;
+
+	/* Auto repeat with other modifiers: release the previous translation */
+	if (key_sent[scancode].down && key_sent[scancode].code != code)
+		SDLQLKeyEvent(key_sent[scancode].mod, key_sent[scancode].code,
+			      0, 1);
+
+	key_sent[scancode].down = true;
+	key_sent[scancode].mod = mod;
+	key_sent[scancode].code = code;
+}
+
 // Adjust for Windows and X11 generating different scan codes for dead keys
 #ifdef __WIN32__
 #define SDL_DEADKEY_1 SDLK_GRAVE
@@ -1703,6 +1735,14 @@ void QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 		}
 	}
 
+	// Release the QL key sent when this key went down
+	if (!pressed && SDLQLKeySentValid(scancode) && key_sent[scancode].down) {
+		key_sent[scancode].down = false;
+		SDLQLKeyEvent(key_sent[scancode].mod, key_sent[scancode].code,
+			      0, 1);
+		return;
+	}
+
 	// Check for releasing a translated dead key
 	if (!pressed && (dkey.id == sym) && !dkey.ignore) {
 		SDLQLKeyrowChg(dkey.replace_code, pressed);
@@ -1743,6 +1783,8 @@ void QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 						mod ^= 0x1;
 					}
 					if (pressed) {
+						SDLQLKeySent(scancode, mod,
+							     code);
 						queueKey(mod, code, 0);
 					}
 					SDLQLKeyEvent(mod, code, pressed, 1);
@@ -1766,6 +1808,7 @@ void QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 			int code = sdlqlmap_default[i].code;
 
 			if (pressed) {
+				SDLQLKeySent(scancode, mod, code);
 				queueKey(mod, code, 0);
 			}
 			SDLQLKeyEvent(mod, code, pressed, 1);
