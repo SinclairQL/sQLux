@@ -47,6 +47,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Minerva: F3 at the boot menu (dual screen, soft reset) no longer loses the drivers, the WIN_ units and the keyboard. The system variables move (to $30000) and the ROM init hook was already consumed: it is armed again by the `reset` instruction, and the base of the system variables is taken from MT.INF instead of being fixed at $28000
 - Mode 8: FLASH changes every 16 frames, as on a real QL (it changed every 32 redraws of the window, so half as fast at 50 Hz and not tied to the QL frames)
 - Keyboard: a key released after the modifiers had changed (1, then SHIFT, then 1 released, with a keymap where SHIFT+1 is another QL key) released that other key instead, and the first one stayed pressed: it repeated without end or, with `IPC_ROM`, the keyboard stopped answering. The release now frees the QL key sent when the key went down
+- `IPC_ROM`: a keypad key released with NUM LOCK off was not converted like its press, so the key it stands for (END for 1, a cursor key for 2, 4, 6 and 8...) stayed pressed
 
 ## 1.1.1 - 2025-03-12
 ### Changed
