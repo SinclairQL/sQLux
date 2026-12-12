@@ -1477,7 +1477,7 @@ void QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 	}
 
 	/* Convert keypad entries that depend on num lock not being set */
-	if (((SDL_GetModState() & SDL_KMOD_NUM) != (SDL_KMOD_NUM)) && pressed) {
+	if ((SDL_GetModState() & SDL_KMOD_NUM) != (SDL_KMOD_NUM)) {
 		switch (sym) {
 		case SDLK_KP_1:
 			sym = SDLK_END;
