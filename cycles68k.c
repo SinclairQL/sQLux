@@ -29,6 +29,7 @@
 uint16_t cyc_table[65536];
 uint8_t  cyc_kind[65536];
 uint16_t cyc_interrupt;
+uint16_t cyc_bus_irq;
 
 static int cyc_cpu = CYC_CPU_68008;
 
@@ -952,6 +953,9 @@ void cycles_init(int cpu)
 	a.in = 12;
 	a.rb = 1;
 	cyc_interrupt = (uint16_t)acc_cycles(&a);
+	/* As on the 68000: PC low word, IACK cycle, SR, PC high word, vector
+	 * and the first two program words of the handler */
+	cyc_bus_irq = bus_fixed("6W8WWRRT2T");
 
 	for (op = 0; op < 65536; op++) {
 		uint16_t o = (uint16_t)op;

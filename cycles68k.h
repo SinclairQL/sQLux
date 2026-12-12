@@ -42,6 +42,8 @@ extern uint16_t cyc_table[65536];
 extern uint8_t  cyc_kind[65536];
 /* Cost of accepting an autovectored interrupt */
 extern uint16_t cyc_interrupt;
+/* Its bus accesses (offset in cyc_bus_tok, see below) */
+extern uint16_t cyc_bus_irq;
 
 /*
  * Order of the bus accesses of every opcode, used for memory contention:
