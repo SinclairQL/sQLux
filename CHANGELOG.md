@@ -43,6 +43,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - QSound: tone and noise generators follow jt49: a null period mutes the generator instead of producing the highest frequency, and the noise output has the polarity of the real chip
 - Microdrives: an empty drive, or none selected, keeps the GAP line of the ZX8302 high, and the gap interrupt is raised by the rising edge of GAP and its mask bit, as in zx8302.v. QDOS can tell that a drive is empty: a program that looked into an empty `mdv2_` (La Abadia del Crimen) hung waiting for a gap
 - Minerva: F3 at the boot menu (dual screen, soft reset) no longer loses the drivers, the WIN_ units and the keyboard. The system variables move (to $30000) and the ROM init hook was already consumed: it is armed again by the `reset` instruction, and the base of the system variables is taken from MT.INF instead of being fixed at $28000
+- Mode 8: FLASH changes every 16 frames, as on a real QL (it changed every 32 redraws of the window, so half as fast at 50 Hz and not tied to the QL frames)
 
 ## 1.1.1 - 2025-03-12
 ### Changed
