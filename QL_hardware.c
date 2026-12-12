@@ -224,8 +224,14 @@ void WriteIPC(void)		/* ROM patch: writing to IPC */
     }
 }
 
+/* The IPC keeps at most 7 keys the QL has not read yet: it loses the ones
+ * that come after them, as on a QL */
+#define IPC_KEYS_MAX 7
+
 void queueKey(short m,short code,uw16 asciiChar)
 {
+  if(qCharLen()>=IPC_KEYS_MAX) return;
+
   charBuff[charTail][1]=code;
   code=0;
   if(m&SHIFT) code|=4;
