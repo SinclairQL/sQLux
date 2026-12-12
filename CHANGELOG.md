@@ -24,6 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `tools/timing_tests_bas`: SuperBASIC timing tests to compare a real QL with the emulator
 - F12 resets the QL: the 68008 and the IPC start again and the ROM boots, with the files and channels of the emulator's devices closed and its drivers and BASIC extensions linked again
 - `IPC_ROM` option: low level emulation of the IPC (Intel 8049) running its original firmware: keyboard matrix scanning, speaker output and the serial link with the ZX8302
+- MCP server for automated testing: send key presses and chords, read QL memory and screen memory, and capture the screen as a PNG through the stdio launcher on Linux and macOS
 
 ### Changed
 - The speed limiter counts the emulated clock cycles actually executed instead of fixed chunks of instructions
