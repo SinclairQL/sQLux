@@ -99,7 +99,6 @@ static bool snap_active = false;       // a frame capture is in progress
 static uint64_t snap_base = 0;         // cycle of the frame interrupt
 static uint64_t snap_frame_len = 0;    // cycles per frame (0 = unlimited speed)
 static bool snapshot_blank = false;
-static int snapshot_mode = 4;
 // Mode 8 flash: the ZX8301 changes it every 16 frames
 static unsigned snap_frames = 0;       // frames started
 static bool snap_flash[2] = { false, false }; // flash phase of each buffer
@@ -197,7 +196,6 @@ static void snap_present(void)
 	for (int i = 0; i < snap_lines && all_blank; i++)
 		all_blank = snap_blank[snap_back][i] != 0;
 	snapshot_blank = all_blank;
-	snapshot_mode = display_mode;
 	snap_front = snap_back;
 	snap_back ^= 1;
 	snap_active = false;
@@ -808,8 +806,8 @@ static void emulatorUpdatePixelBufferQL(uint32_t *pixelPtr32,
 	while (emulatorScreenPtr < emulatorScreenPtrEnd) {
 		// Each line is decoded with the mode it had when captured
 		uint8_t *lineEnd = emulatorScreenPtr + qlscreen.linel;
-		int mode = line_mode ? line_mode[line] : snapshot_mode;
-		bool blank = line_blank ? line_blank[line] != 0 : false;
+		int mode = line_mode[line];
+		bool blank = line_blank[line] != 0;
 	uint32_t flashbg = 0;
 	int flashon = 0;
 
