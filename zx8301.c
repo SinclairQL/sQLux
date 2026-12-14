@@ -12,7 +12,7 @@
  * MEMORY CONTENTION (at any speed except unlimited)
  *   Follows the slot mechanism of the ql_timing module of the MiSTer QL
  *   core (Marcel Kilgus and Daniele Terdina), for the internal RAM and the
- *   reads of the peripheral registers (memaccess.c):
+ *   peripheral registers (memaccess.c):
  *   - A line is made of 40 chunks of 12 cycles = 480 cycles (64 us).
  *   - During visible lines the ZX8301 uses 32 chunks (384 cycles) to fetch
  *     the screen; during the other lines it uses 8 chunks to refresh the
@@ -23,8 +23,7 @@
  *     asserted in S2 and the decision is in time for S4 (no wait state if
  *     the RAM is free); on a write DS is asserted one cycle later, so there
  *     is always at least one wait state.
- *   - ROM, writes to the peripheral registers and expansion RAM are not
- *     affected.
+ *   - ROM and expansion RAM are not affected.
  *   - Every bus access of an instruction (program words, data, internal
  *     cycles between them) happens in the order of the 68000 (cycles68k.h),
  *     so a data access starts at the cycle it does on a real QL.

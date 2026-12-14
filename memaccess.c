@@ -36,11 +36,10 @@ static void address_error(aw32 addr, int is_write)
 			zx8301_data(zx8301_is_ram(addr), (n), (w));            \
 	} while (0)
 
-/* Reads of the peripheral registers ($18000-$1BFFF) wait for the ZX8301 as
- * the internal RAM does: on a real QL a loop reading $18021 is slower on
- * the visible lines than on the border ones, by as much as a RAM access.
- * Writes do not: with them the link with the IPC (writes to $18003) is
- * slower than on a real QL. */
+/* Accesses to the peripheral registers ($18000-$1BFFF) wait for the ZX8301
+ * as the internal RAM does: on a real QL a loop reading $18021 is slower on
+ * the visible lines than on the border ones, by as much as a RAM access,
+ * and a write always gets at least one wait state, as a RAM write does. */
 #define ZX_CONTEND_IO(n, w)                                                    \
 	do {                                                                   \
 		if (zx_contention)                                             \
@@ -282,6 +281,7 @@ void WriteByte(aw32 addr, aw8 d)
 	}
 
 	if (addr == 0x00018063) {
+		ZX_CONTEND_IO(1, 1);
 		WriteHWByte(addr, d);
 		*((w8 *)memBase + addr) = d;
 		return;
@@ -291,6 +291,7 @@ void WriteByte(aw32 addr, aw8 d)
 		return;
 
 	if (is_hw(addr)) {
+		ZX_CONTEND_IO(1, 1);
 		WriteHWByte(addr, d);
 	} else if (addr >= QL_SCREEN_BASE) {
 		ZX_CONTEND(addr, 1, 1);
@@ -331,6 +332,7 @@ void WriteWord(aw32 addr, aw16 d)
 		return;
 
 	if (is_hw(addr)) {
+		ZX_CONTEND_IO(2, 1);
 		WriteHWWord(addr, d);
 	} else if (addr >= QL_SCREEN_BASE) {
 		ZX_CONTEND(addr, 2, 1);
@@ -367,6 +369,7 @@ void WriteLong(aw32 addr, aw32 d)
 		return;
 
 	if (is_hw(addr)) {
+		ZX_CONTEND_IO(4, 1);
 		WriteHWWord(addr, d >> 16);
 		WriteHWWord(addr + 2, d);
 	} else if (addr >= QL_SCREEN_BASE) {
