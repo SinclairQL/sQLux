@@ -5,8 +5,8 @@
  *   P1        keyboard matrix column outputs (KBO0-7)
  *   BUS       keyboard matrix row inputs (KBI0-7): OR of the selected columns
  *   P2.0      serial data input (SER2 RxD), idle high
- *   P2.6      serial handshake input, copied into bit 6 of the IPC status;
- *             reads low with nothing connected
+ *   P2.6      copied into bit 6 of the IPC status; reads high on a real QL
+ *             with nothing connected to the serial ports
  *   P2.1      speaker
  *   P2.2/2.3  interrupt request lines to the 68008 (IPL0/2 and IPL1)
  *   P2.7      COMDATA, the serial link with the ZX8302 (wired AND)
@@ -388,10 +388,10 @@ static uint8_t p2_in(void *ctx)
 {
 	(void)ctx;
 	/* P2.7 = COMDATA from the ZX8302 and P2.0 = SER2 RxD (idle high), as in
-	 * the MAME QL driver. The other pins read low: P2.6 in particular is
-	 * copied into bit 6 of the IPC status (order 1), which reads 0 on a QL
-	 * with nothing connected to the serial ports. */
-	return (uint8_t)(0x01 | ((comdata_reg & 1) << 7));
+	 * the MAME QL driver. P2.6 is copied into bit 6 of the IPC status
+	 * (order 1), which reads 1 on a real QL with nothing connected to the
+	 * serial ports. The other pins read low. */
+	return (uint8_t)(0x41 | ((comdata_reg & 1) << 7));
 }
 
 static void p2_out(void *ctx, uint8_t v)

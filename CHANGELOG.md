@@ -54,6 +54,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `KBD = ES`: after a dead key (`^` or `¨`), the key sent in place of the next one stayed pressed when that one was not a vowel, so the keyboard got stuck, and with `IPC_ROM` the accented vowels were sent without their modifiers. The key sent is now released with its key and keeps its modifiers
 - `IPC_ROM`: a keypad key released with NUM LOCK off was not converted like its press, so the key it stands for (END for 1, a cursor key for 2, 4, 6 and 8...) stayed pressed
 - Keyboard without `IPC_ROM`: when the QL did not read the keyboard for a while, the 50th key pressed emptied the queue of keys and all of them were lost. Now the IPC keeps the first 7 keys and loses the ones after them, as the 8049 does on a QL
+- `IPC_ROM`: bit 6 of the IPC status (pin P2.6 of the 8049) reads 1, as on a real QL with nothing connected to the serial ports, so the IPC answers the status request with the same bits and timing as on the QL (it read 0)
 
 ## 1.1.1 - 2025-03-12
 ### Changed
