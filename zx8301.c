@@ -259,6 +259,16 @@ static void zx_run(int all)
 		uint8_t t = *zx_tok;
 		if (t <= CYC_TK_IDLE) {
 			zx_bus_t += t;
+		} else if (t == CYC_TK_IACK) {
+			/* The autovector (VPA) cycle ends with the E clock (one
+			 * cycle in ten), whose falling edge comes 5 cycles after
+			 * the start of the frame grid, measured on a real QL: it
+			 * takes 9 to 18 cycles instead of 4 */
+			unsigned ph = (unsigned)((zx_bus_t - zx_frame + 5) % 10);
+			unsigned d = ph < 4 ? 12 - ph : 22 - ph;
+
+			zx_bus_t += d;
+			ql_cycles += d - 4;
 		} else if (t == CYC_TK_P || t == CYC_TK_PT) {
 			int ram = (t == CYC_TK_P) ? zx_prog_ram : zx_dest_ram;
 			zx_byte(ram, 0);

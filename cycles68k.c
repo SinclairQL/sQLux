@@ -18,8 +18,8 @@
  *  - DIVU/DIVS with a memory divisor use the worst case (140 / 158).
  *  - MULU/MULS with a memory operand use n = 8 (average case).
  *  - BCHG/BCLR/BSET on Dn use the maximum (bit number >= 16).
- *  - Interrupt acknowledge does not include the E clock synchronisation of
- *    the autovector (VPA) cycle.
+ *  - Interrupt acknowledge takes 4 cycles here: the E clock synchronisation
+ *    of the autovector (VPA) cycle is added with the contention (zx8301.c).
  *  - ZX8301 memory contention is handled separately (zx8301.c).
  */
 
@@ -247,6 +247,7 @@ static uint16_t bus_fixed(const char *s)
 		case 'W': t[n++] = CYC_TK_WW; break;
 		case 'D': t[n++] = CYC_TK_D; break;
 		case 'T': t[n++] = CYC_TK_PT; break;
+		case 'I': t[n++] = CYC_TK_IACK; break;
 		default:  t[n++] = (uint8_t)(*s - '0'); break;
 		}
 	}
@@ -958,7 +959,7 @@ void cycles_init(int cpu)
 	cyc_interrupt = (uint16_t)acc_cycles(&a);
 	/* As on the 68000: PC low word, IACK cycle, SR, PC high word, vector
 	 * and the first two program words of the handler */
-	cyc_bus_irq = bus_fixed("6W8WWRRT2T");
+	cyc_bus_irq = bus_fixed("6WI4WWRRT2T");
 
 	for (op = 0; op < 65536; op++) {
 		uint16_t o = (uint16_t)op;
