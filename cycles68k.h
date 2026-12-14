@@ -61,6 +61,7 @@ extern uint16_t cyc_bus_irq;
 #define CYC_TK_D     0x45       /* any number of data accesses (MOVEM) */
 #define CYC_TK_PT    0x46       /* program word at the destination */
 #define CYC_TK_JUMP  0x47       /* (first token) the sequence has CYC_TK_PT */
+#define CYC_TK_IACK  0x48       /* interrupt acknowledge (VPA cycle) */
 #define CYC_BUS_POOL 2048
 extern uint16_t cyc_bus_main[65536];
 extern uint8_t  cyc_bus_tok[CYC_BUS_POOL];

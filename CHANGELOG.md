@@ -34,6 +34,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - CPU: `MULU` and `MULS` with the operand in memory take their exact time (2 cycles per bit, as with a register operand) instead of an average, and `JMP (d8,An,Xn)` and `JMP (d8,PC,Xn)` take 22 cycles on the 68008 (two program reads and 6 internal cycles, as in the Tom Harte 68000 tests)
 - `ZX8301_CONTENTION`: an interrupt makes its bus accesses in the order of the 68000 (PC low word, IACK cycle, SR, PC high word, vector, first program words of the handler) with its internal cycles between them, so the stack writes wait for the ZX8301 at their real time
 - `ZX8301_CONTENTION`: `TRAP` makes its bus accesses in the order of the 68000 (PC low word, SR, PC high word, vector, first program words of the handler), so the stack writes wait for the ZX8301 at their real time, and the program words of the handler wait only if the handler is in the internal RAM, not the `TRAP`
+- `ZX8301_CONTENTION`: the interrupt acknowledge cycle (autovector, VPA) waits for the E clock, so it takes 9 to 18 cycles instead of 4, depending on where it falls in the E period, as measured on a real QL
 
 ### Fixed
 - QXL.WIN: a file created in a directory that already existed (made by a real QL) was put in the root, and was not found afterwards when it came after the directory in the root
