@@ -15,6 +15,7 @@
 #include "thor.h"
 #include "expcard.h"
 #include "zx8301.h"
+#include "qict.h"
 #include "trump.h"
 
 /* A word or long access to an odd address raises an address error, as on the
@@ -280,6 +281,10 @@ void WriteByte(aw32 addr, aw8 d)
 {
 	addr &= ADDR_MASK;
 
+	if (qict_is_ram(addr)) {
+		qict_write_byte(addr, (uint8_t)d);
+		return;
+	}
 	if (trump_hit(addr) && trump_write(addr, (uint8_t)d))
 		return;
 
@@ -333,6 +338,11 @@ void WriteWord(aw32 addr, aw16 d)
 
 	addr &= ADDR_MASK;
 
+	if (qict_is_ram(addr)) {
+		qict_write_byte(addr, (uint8_t)(d >> 8));
+		qict_write_byte(addr + 1, (uint8_t)d);
+		return;
+	}
 	if (trump_hit(addr)) {
 		if (trump_is_reg(addr) || (addr - TRUMP_WIN_BASE) < 0x8000u) {
 			WriteByte(addr, (uint8_t)(d >> 8));
@@ -386,6 +396,13 @@ void WriteLong(aw32 addr, aw32 d)
 
 	addr &= ADDR_MASK;
 
+	if (qict_is_ram(addr)) {
+		qict_write_byte(addr, (uint8_t)(d >> 24));
+		qict_write_byte(addr + 1, (uint8_t)(d >> 16));
+		qict_write_byte(addr + 2, (uint8_t)(d >> 8));
+		qict_write_byte(addr + 3, (uint8_t)d);
+		return;
+	}
 	if (trump_hit(addr)) {
 		if (trump_is_reg(addr) || (addr - TRUMP_WIN_BASE) < 0x8000u) {
 			WriteWord(addr, (uint16_t)(d >> 16));
