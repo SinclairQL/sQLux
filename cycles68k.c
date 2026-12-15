@@ -16,7 +16,6 @@
  *
  * Known approximations:
  *  - DIVU/DIVS with a memory divisor use the worst case (140 / 158).
- *  - MULU/MULS with a memory operand use n = 8 (average case).
  *  - BCHG/BCLR/BSET on Dn use the maximum (bit number >= 16).
  *  - Interrupt acknowledge takes 4 cycles here: the E clock synchronisation
  *    of the autovector (VPA) cycle is added with the contention (zx8301.c).
