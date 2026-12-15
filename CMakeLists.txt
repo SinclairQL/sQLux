@@ -219,6 +219,7 @@ add_executable(
   memaccess.c
   mmodes.c
   pty.c
+  qict.c
   qimi.c
   qimsi.c
   qmtrap.c

@@ -348,6 +348,13 @@ Selects the stereo output mode for QSound:
 QSSTEREO = 1
 ```
 
+`QICTMODULE`
+Fits a 1K RAM block at $000000 when set to 1 (default 0). Every write to the first 1K goes to this RAM, but after power up or a reset the reads still come from the ROM. A T type latch flips with any write to $3FE; while it is set the RAM is paged over the ROM for reading, so the first 1K is RAM. The reset clears the latch (the RAM keeps its data).
+
+```ini
+QICTMODULE = 1
+```
+
 `TRUMPROM`
 Fits the Miracle Systems Trump Card disk interface, with the ROM that is named (the 32K `tc219.rom`, V2.19, that has Toolkit II inside), searched in `ROMDIR`. The ROM runs on the emulated 68008 and drives the same hardware as the real card, following the schematic of the Trump Card v2:
 

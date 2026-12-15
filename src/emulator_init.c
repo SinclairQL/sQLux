@@ -41,6 +41,7 @@
 
 // TODO: fixup iexl_general.h to not break stuff
 void InitialSetup(void);
+#include "qict.h"
 extern int qliont_ay_mapped; /* memaccess.c */
 extern uint32_t mem_limit; /* memaccess.c */
 extern uint32_t mem_limit_for(uint32_t rtop); /* memaccess.c */
@@ -694,6 +695,10 @@ void emulatorInit()
 		RTOP = 4096 * 1024;
 	mem_limit = expansionLimit();
 
+	if (emulatorOptionInt("qictmodule")) {
+		qict_init();
+		printf("[QICTMODULE] 1K RAM at $000000, latch at $3FE\n");
+	}
 	qliontDropsQsound(); /* RTOP may be lower now */
 	if (emulatorOptionInt("qliont_ay")) {
 		// Same chip as QSound, without ROM, at $80002A/$800028
@@ -813,6 +818,9 @@ void emulatorReset(void)
 
 	if (rom_image)
 		memcpy(memBase, rom_image, ROM_IMAGE_SIZE);
+	/* the ROM is back in memBase; the 1K RAM keeps its data */
+	if (qict_mapped)
+		qict_reset();
 	FOR_CARDS(c)
 		if (c->image)
 			memcpy((char *)memBase + c->base, c->image, CARD_SIZE);
