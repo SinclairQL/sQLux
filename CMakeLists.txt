@@ -227,6 +227,7 @@ add_executable(
   sqlux_bdi.c
   thor.c
   trace.c
+  trump.c
   unixstuff.c
   util.c
   uxfile.c

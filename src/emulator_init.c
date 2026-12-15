@@ -35,6 +35,7 @@
 #include "ice.h"
 #include "thor.h"
 #include "qubide.h"
+#include "trump.h"
 #include "emudisk.h"
 #include "expcard.h"
 
@@ -404,6 +405,30 @@ int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
 	return ret;
 }
 
+/* The drives of the Trump Card are the FLP1-FLP3 devices that are disk
+ * images (qdos-native). The host driver must not see them, nor the other
+ * FLPn: the ROM of the card would answer for them (with a medium check). */
+static void trumpAttachDrives(void)
+{
+	int i, k;
+
+	for (i = 0; i < MAXDEV; i++) {
+		if (!qdevs[i].qname || strcasecmp(qdevs[i].qname, "FLP"))
+			continue;
+		for (k = 0; k < 8; k++) {
+			if (!qdevs[i].Present[k])
+				continue;
+			if (qdevs[i].Where[k] == 1 && k < 3)
+				trump_attach(k + 1, qdevs[i].mountPoints[k]);
+			else
+				fprintf(stderr,
+					"SQLUX WARNING: TRUMPROM ignores FLP%d (only FLP1-FLP3 with qdos-native are drives of the card)\n",
+					k + 1);
+			qdevs[i].Present[k] = 0;
+		}
+	}
+}
+
 void emulatorInit()
 {
 	char *rf;
@@ -455,6 +480,7 @@ void emulatorInit()
 	const char *mouse = emulatorOptionString("mouse");
 	const char *iorom1 = emulatorOptionString("iorom1");
 	const char *iorom2 = emulatorOptionString("iorom2");
+	const char *trumprom = emulatorOptionString("trumprom");
 
 	ret = emulatorLoadRom(romdir, sysrom, QL_ROM_BASE, QL_ROM_SIZE);
 	if (ret < 0) {
@@ -582,6 +608,22 @@ void emulatorInit()
 		if (emulatorOptionInt("mdv_reverse")) {
 			mdv_set_reverse(1, true);
 		}
+	}
+
+	if (strlen(trumprom)) {
+		if (strlen(iorom1) || strlen(iorom2))
+			fprintf(stderr,
+				"SQLUX WARNING: TRUMPROM takes $10000-$17FFF, IOROM1 and IOROM2 are replaced\n");
+		ret = emulatorLoadRom(romdir, trumprom, TRUMP_ROM_BASE,
+				      TRUMP_ROM_SIZE);
+		if (ret < 0) {
+			fprintf(stderr, "Error Loading trumprom %s\n",
+				trumprom);
+			exit(ret);
+		}
+		trump_init();
+		trumpAttachDrives();
+		printf("[TRUMPROM] Trump Card: ROM at $10000 (and $C0000 until used), WD1770 at $1C000, drive control at $1E000\n");
 	}
 
 	/* keep the ROMs as loaded, for emulatorReset() */
@@ -737,6 +779,8 @@ void emulatorReset(void)
 	/* the latches of the QIMI and the PIA of the THOR mouse are cleared
 	 * by the reset line: no step or interrupt pending until the driver
 	 * enables them again */
+	if (trump_mapped)
+		trump_reset();
 	if (qimi_mapped)
 		qimi_init();
 	if (thor_mapped)
