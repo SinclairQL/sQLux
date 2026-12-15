@@ -7,6 +7,7 @@
 #include "QL68000.h"
 
 void ExecuteChunk(long);
+void ExecuteOne(void);
 void InitialSetup(void);
 void ExceptionProcessing(void);
 
