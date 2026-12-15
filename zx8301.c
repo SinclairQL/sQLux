@@ -237,6 +237,10 @@ static struct {
 } zx_jump_data[ZX_JUMP_DATA];           /* its data accesses */
 static int zx_jump_ndata;
 
+/* Start of the last prefetch: the 68000 decides there whether it takes an
+ * interrupt at the end of the instruction (zx8301_irq_in_time) */
+static uint64_t zx_last_prefetch;
+
 /* One byte access at the bus time; 'wait': it waits for the ZX8301 */
 static void zx_byte(int wait, int is_write)
 {
@@ -270,6 +274,7 @@ static void zx_run(int all)
 			ql_cycles += d - 4;
 		} else if (t == CYC_TK_P || t == CYC_TK_PT) {
 			int ram = (t == CYC_TK_P) ? zx_prog_ram : zx_dest_ram;
+			zx_last_prefetch = zx_bus_t;
 			zx_byte(ram, 0);
 			zx_byte(ram, 0);
 		} else if (!all) {
@@ -355,6 +360,18 @@ void zx8301_insn_end(uint32_t next_pc)
 		zx_run(1);
 		zx_tok = NULL;
 	}
+}
+
+/* The 68000 takes an interrupt at the end of an instruction only if the
+ * request reached it before its last prefetch, the one that loads the next
+ * instruction; otherwise it runs one more instruction first. On a real QL
+ * the frame interrupt must arrive at least 9 cycles before that prefetch
+ * starts, measured with a wait loop of TST.W (abs).L and BEQ.S. */
+#define ZX_IPL_SETUP 9
+
+int zx8301_irq_in_time(uint64_t ipl)
+{
+	return (int64_t)(zx_last_prefetch - ipl) >= ZX_IPL_SETUP;
 }
 
 void zx8301_data(int wait, unsigned bytes, int is_write)

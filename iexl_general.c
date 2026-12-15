@@ -562,6 +562,16 @@ void ExecuteLoop(void)  /* fetch and dispatch loop */
     }
 }
 
+/* Execute one instruction, before a pending interrupt is taken */
+void ExecuteOne(void)
+{
+  if((uintptr_t)pc&1) return;
+  exception=0;
+  extraFlag=false;
+  nInst=1;
+  ExecuteLoop();
+}
+
 void ExecuteChunk(long n)       /* execute n emulated 68K istructions */
 {
   if((uintptr_t)pc&1) return;

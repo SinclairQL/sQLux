@@ -552,8 +552,12 @@ int QLRunStep(void)
             ql_frame_origin = frame_start;
             synced = false;
 
-            // The frame interrupt: it also wakes the QL from STOP
+            // The frame interrupt: it also wakes the QL from STOP. If it
+            // came too late for the instruction that was running, the
+            // 68000 runs one more instruction before taking it.
             dosignal();
+            if (zx_contention && !stopped && !zx8301_irq_in_time(frame_start))
+                ExecuteOne();
             ProcessInterrupts();
         } else {
             // Normal Mode: the chunk stops at the wait or at the end of
