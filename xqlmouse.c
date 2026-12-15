@@ -74,17 +74,38 @@ int invisible = 0;
 
 /*#define SCHEDULER_CMD_ADDR 0x14030*/
 
+/* The mouse comes from the thread that handles the host events, while the
+ * emulator thread runs the 68008: these are not accesses of the 68008, so the
+ * variables of the pointer driver (in RAM) are read and written directly,
+ * outside the bus model of the ZX8301 */
+static uw8 ptr_rb(w32 addr)
+{
+	return RB((Ptr)memBase + addr);
+}
+static void ptr_wb(w32 addr, uw8 val)
+{
+	WB((Ptr)memBase + addr, val);
+}
+static uw16 ptr_rw(w32 addr)
+{
+	return RW((Ptr)memBase + addr);
+}
+static void ptr_ww(w32 addr, uw16 val)
+{
+	WW((Ptr)memBase + addr, val);
+}
+
 int getMouseX()
 {
-	return ReadWord(ptrscrdrv + 0x20);
+	return ptr_rw(ptrscrdrv + 0x20);
 }
 int getMouseY()
 {
-	return ReadWord(ptrscrdrv + 0x22);
+	return ptr_rw(ptrscrdrv + 0x22);
 }
 int ptractive()
 {
-	return !ReadByte(ptrscrdrv + 0x38);
+	return !ptr_rb(ptrscrdrv + 0x38);
 }
 
 void setMouseXY(int x, int y)
@@ -93,14 +114,14 @@ void setMouseXY(int x, int y)
 		x = 1;
 	if (y < 1)
 		y = 1;
-	WriteByte(ptrscrdrv + 0x16,
-		  ReadByte(ptrscrdrv + 0x16) +
+	ptr_wb(ptrscrdrv + 0x16,
+		  ptr_rb(ptrscrdrv + 0x16) +
 			  max(abs(x - getMouseX()), abs(y - getMouseY())));
 
-	WriteWord(ptrscrdrv + 0x20, x);
-	WriteWord(ptrscrdrv + 0x22, y);
-	WriteByte(ptrscrdrv + 0x52 - 0x18, 0);
-	WriteByte(ptrscrdrv + 0x8f - 0x18, 0);
+	ptr_ww(ptrscrdrv + 0x20, x);
+	ptr_ww(ptrscrdrv + 0x22, y);
+	ptr_wb(ptrscrdrv + 0x52 - 0x18, 0);
+	ptr_wb(ptrscrdrv + 0x8f - 0x18, 0);
 }
 
 void print_mousepos()
@@ -174,13 +195,13 @@ void QLButton(int bnr, int press)
 
 	if (HasPTR) {
 		if (press == 0)
-			WriteByte(ptrscrdrv + 0xaf - 0x18, 0);
+			ptr_wb(ptrscrdrv + 0xaf - 0x18, 0);
 
 		switch (bnr) {
 		case 1:
 			if (press)
-				WriteByte(ptrscrdrv + 0xaf - 0x18, 1);
-			WriteByte(ptrscrdrv + 0x8c - 0x18, 0);
+				ptr_wb(ptrscrdrv + 0xaf - 0x18, 1);
+			ptr_wb(ptrscrdrv + 0x8c - 0x18, 0);
 #if 0
 	  if (press) queueCode(0,0x36);
 	  KeyrowChg(0x36,press);
@@ -200,12 +221,12 @@ void QLButton(int bnr, int press)
 			break;
 		case 3:
 			if (press)
-				WriteByte(ptrscrdrv + 0xaf - 0x18, 2);
-			WriteByte(ptrscrdrv + 0x8c - 0x18, 0);
+				ptr_wb(ptrscrdrv + 0xaf - 0x18, 2);
+			ptr_wb(ptrscrdrv + 0x8c - 0x18, 0);
 			break;
 		}
-		WriteByte(ptrscrdrv + 0x16,
-			  ReadByte(ptrscrdrv + 0x16) + 1); /* int count ?*?*/
+		ptr_wb(ptrscrdrv + 0x16,
+			  ptr_rb(ptrscrdrv + 0x16) + 1); /* int count ?*?*/
 	}
 }
 #endif
