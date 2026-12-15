@@ -14,6 +14,7 @@
 #include "ipc.h"
 #include "cycles68k.h"
 #include "zx8301.h"
+#include "trump.h"
 extern unsigned hw_trace_irq_taken[8];   /* general.c, HW_TRACE */
 extern void ql_irq_accepted(int level);  /* general.c */
 extern void hw_trace_sample(void);       /* general.c, HW_TRACE >= 3 */
@@ -305,6 +306,8 @@ void SetPCB(w32 addr, int type)
     }
 
   pc=(uw16*)((Ptr)memBase+(addr&ADDR_MASK));
+  if(trump_mapped && ((addr&ADDR_MASK)-0xC000u)<0x14000u)
+    trump_touch(addr&ADDR_MASK);
 
   CheckTrace();
   AddBackTrace(p,type);
@@ -331,6 +334,9 @@ void REGP1 SetPC(w32 addr)
     }
 
   pc=(uw16*)((Ptr)memBase+(addr&ADDR_MASK));
+  /* the GAL of the Trump Card sees the instruction fetches too */
+  if(trump_mapped && ((addr&ADDR_MASK)-0xC000u)<0x14000u)
+    trump_touch(addr&ADDR_MASK);
 #ifdef TRACE
   CheckTrace();
 #endif

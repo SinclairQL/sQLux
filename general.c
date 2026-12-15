@@ -26,6 +26,7 @@
 #include "ipc.h"
 #include "zx8301.h"
 #include "qimi.h"
+#include "trump.h"
 #include "thor.h"
 
 extern int display_mode;
@@ -342,6 +343,8 @@ void ql_irq_accepted(int level)
 void FrameInt(void)
 {
 	hw_trace_frame();
+	if (trump_mapped)
+		trump_frame();
 	/* the frame interrupt is latched on the rising edge of VSYNC */
 	if ((theInt & 8) == 0) {
 		theInt |= 8;
