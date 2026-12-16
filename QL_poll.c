@@ -30,6 +30,12 @@ extern uw16 asciiChar;
 
 void init_poll()
 {
+  /* The routine only passes the keys of the high level IPC emulation to
+   * Minerva: otherwise it is not linked, as QDOS would call it in every
+   * frame interrupt and a real QL spends no time on it */
+  if (!isMinerva || ipc_lle_active())
+    return;
+
   reg[1]=0x10;
   reg[2]=0;
   QLtrap(1,0x18,2000000l);
