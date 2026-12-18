@@ -521,6 +521,12 @@ void WriteHWByte(aw32 addr, aw8 d)
 			ipc_lle_write_comdata(d);
 		else
 		ipc_write(d);
+		/* the ZX8302 raises the interface interrupt (bit 1 of $18021)
+		 * when it takes a write to the IPC link, measured on a real QL:
+		 * JS clears it after each transaction, Minerva reads it and polls
+		 * the IPC again */
+		theInt |= 0x02;
+		ql_update_ipl();
 		break;
 	case 0x018020:
 		mdv_sync();
