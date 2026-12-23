@@ -223,6 +223,7 @@ add_executable(
   qimsi.c
   qmtrap.c
   qsound.c
+  qubide.c
   sqlux_bdi.c
   thor.c
   trace.c
