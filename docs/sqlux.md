@@ -306,6 +306,13 @@ QUBIDEROM = qubide.rom,C000
 QUBIDEROM = qubide.rom,$C0000
 ```
 
+`JSEXTRARAM`
+With more than 1M of RAM, `QSROM` and `QUBIDEROM` are placed above $100000. Minerva finds them there, but JS and the other QDOS ROMs stop their search for ROMs at $100000. When set to 1 (default 0) that limit is patched, in memory only, so that the search goes on up to the last card. With 0 the ROM is not patched and a warning is printed if there is a card out of its reach. It has no effect with Minerva, nor if there is no card above 1M.
+
+```
+JSEXTRARAM = 1
+```
+
 `QSFREQ`
 The master clock frequency in Hz for the QSound (AY-3-8910 / YM2149) sound chip. Defaults to 750000 (750 kHz, matching physical Sinclair QL hardware).
 
