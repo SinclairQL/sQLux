@@ -2,9 +2,11 @@
  * qubide.c - QubIDE hard disk interface for sQLux (DEVICE = IDEn,file,qubide)
  *
  * What is emulated is the interface and the disks, not the firmware: the ROM
- * of the QubIDE is loaded with ROMPORT and runs on the emulated 68008. As
- * with a drive expander, there are up to 16 pairs of master and slave, and
- * the registers of the pair n (0-15) are in the ROM port at $FF00 + 16 * n:
+ * of the QubIDE is loaded with QUBIDEROM and runs on the emulated 68008. The
+ * card takes 16K, in the ROM port or anywhere else out of the RAM (the ROM
+ * works at any address). As with a drive expander, there are up to 16 pairs
+ * of master and slave, and the registers of the pair n (0-15) are at
+ * $3F00 + 16 * n from the start of the card:
  *
  *    +0    read:  alternate status
  *          write: device control (bit 2 = software reset)
@@ -84,6 +86,7 @@ struct pair {
 };
 
 int qubide_mapped = 0;
+uint32_t qubide_base = 0;
 
 static struct pair pairs[QUBIDE_PAIRS];
 static char *images[QUBIDE_DISKS];
@@ -193,7 +196,17 @@ static int open_disk(struct disk *d, const char *path)
 	return d->sectors < d->id_heads * d->id_spt ? -1 : 0;
 }
 
-int qubide_init(void)
+int qubide_has_images(void)
+{
+	int i;
+
+	for (i = 0; i < QUBIDE_DISKS; i++)
+		if (images[i])
+			return 1;
+	return 0;
+}
+
+int qubide_init(uint32_t base)
 {
 	int i;
 
@@ -210,9 +223,10 @@ int qubide_init(void)
 			fprintf(stderr,
 				"SQLUX WARNING: IDE%d is a slave without its master IDE%d, the ROM will not find it\n",
 				i + 1, i);
-		qubide_mapped = 1;
 	}
-	if (qubide_mapped && !images[0])
+	qubide_base = base;
+	qubide_mapped = 1;
+	if (qubide_has_images() && !images[0])
 		fprintf(stderr, "SQLUX WARNING: the QubIDE needs IDE1\n");
 	qubide_reset();
 	return 0;
@@ -421,9 +435,7 @@ void qubide_write_byte(uint32_t addr, uint8_t d)
 			if (cur(p)->swap)
 				swap_bytes(p->buf, SECTOR);
 			if (seek_sector(p) ||
-			    fwrite(p->buf, 1, SECTOR, cur(p)->img) != SECTOR ||
-			    /* nothing may be left behind if sQLux is killed */
-			    (p->left <= 1 && fflush(cur(p)->img)))
+			    fwrite(p->buf, 1, SECTOR, cur(p)->img) != SECTOR)
 				fail(p, ER_ABRT);
 			else
 				end_sector(p);
