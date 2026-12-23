@@ -188,7 +188,8 @@ static void qubideFit(const char *romDir, uint32_t base)
 }
 
 /* QDOS (but not Minerva) looks for ROMs up to $100000 only: CMPA.L
- * #$100000,A3 and BLT. If a card is above, make it go on up to there. */
+ * #$100000,A3 and BLT. If a card is above, JSEXTRARAM = 1 makes it go on up
+ * to there. */
 static void extendRomScan(void)
 {
 	uint32_t end = 0, a;
@@ -200,6 +201,11 @@ static void extendRomScan(void)
 		end = qubide_base + QUBIDE_SIZE;
 	if (isMinerva || end <= 0x00100000)
 		return;
+	if (!emulatorOptionInt("jsextraram")) {
+		fprintf(stderr,
+			"SQLUX WARNING: this SYSROM does not look for ROMs above $100000, set JSEXTRARAM = 1 to use the cards there\n");
+		return;
+	}
 	for (a = 0; a < 0xC000 - 8; a += 2) {
 		if (memcmp(m + a, "\xB7\xFC\x00\x10\x00\x00\x6D", 7))
 			continue;
