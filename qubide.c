@@ -421,7 +421,9 @@ void qubide_write_byte(uint32_t addr, uint8_t d)
 			if (cur(p)->swap)
 				swap_bytes(p->buf, SECTOR);
 			if (seek_sector(p) ||
-			    fwrite(p->buf, 1, SECTOR, cur(p)->img) != SECTOR)
+			    fwrite(p->buf, 1, SECTOR, cur(p)->img) != SECTOR ||
+			    /* nothing may be left behind if sQLux is killed */
+			    (p->left <= 1 && fflush(cur(p)->img)))
 				fail(p, ER_ABRT);
 			else
 				end_sector(p);
