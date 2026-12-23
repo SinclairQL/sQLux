@@ -298,7 +298,7 @@ Fits a QubIDE hard disk interface with this ROM, found in the ROMDIR directory. 
 - `C000`: the ROM port. The QubIDE has preference: `ROMPORT`, `MOUSE = QIMSI` and `MOUSE = ICE` are ignored, with a warning.
 - Any other one, from `40000` to `FFC000`. If RAMTOP is above it, the RAM ends there: with `RAMTOP = 1024` and the card at `C0000` there are 640K of RAM instead of 896K.
 
-With `QUBIDEROM` RAMTOP is rounded down to a multiple of 16.
+With `QUBIDEROM` RAMTOP is rounded down to a multiple of 32, as QDOS needs it to use the disks.
 
 ```
 QUBIDEROM = qubide.rom
