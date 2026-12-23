@@ -291,6 +291,21 @@ QSROM = qsound.rom
 It is assumed that the ROM image can be found in the ROMDIR
 directory.
 
+`QUBIDEROM`
+Fits a QubIDE hard disk interface with this ROM, found in the ROMDIR directory. An address can follow the name: `QUBIDEROM = file[,address]`. The card takes 16K: its ROM and, at $3F00 from the start, the registers of the disks (see `qubide` in `DEVICE`). The address is hexadecimal (`C0000`, `$C0000` or `0xC0000`) and multiple of $4000:
+
+- `auto`, or no address: the first free 16K block above the RAM (not below $C0000), after QSound if it is fitted, as `QSROM` does. There must be room between RAMTOP and the end of the memory reserved above it, so RAMTOP can not be 1024, 2048 or 4096; e.g. with 4064 there are 32K for QSound and the QubIDE. If there is none the card is disabled, with a warning.
+- `C000`: the ROM port. The QubIDE has preference: `ROMPORT`, `MOUSE = QIMSI` and `MOUSE = ICE` are ignored, with a warning.
+- Any other one, from `40000` to `FFC000`. If RAMTOP is above it, the RAM ends there: with `RAMTOP = 1024` and the card at `C0000` there are 640K of RAM instead of 896K.
+
+With `QUBIDEROM` RAMTOP is rounded down to a multiple of 16.
+
+```
+QUBIDEROM = qubide.rom
+QUBIDEROM = qubide.rom,C000
+QUBIDEROM = qubide.rom,$C0000
+```
+
 `QSFREQ`
 The master clock frequency in Hz for the QSound (AY-3-8910 / YM2149) sound chip. Defaults to 750000 (750 kHz, matching physical Sinclair QL hardware).
 
@@ -386,15 +401,15 @@ not true). Be careful not to mix files with the same names on qdos side ie test.
 
 `qubide`
 
-Only for the names `IDE1` to `IDE32`: `UNIX_pathname` is the raw image of a hard disk connected to a QubIDE interface, that is emulated at hardware level when there is at least one of them. The driver is the ROM of the card, that has to be loaded with `ROMPORT`; it runs on the emulated 68008 and drives the registers of the disks. Tested with the QubIDE ROM V1.56 and with QubATA V3.11 (`driver_S_ROM`).
+Only for the names `IDE1` to `IDE32`: `UNIX_pathname` is the raw image of a hard disk connected to a QubIDE interface, that is emulated at hardware level. The driver is the ROM of the card, that is loaded with `QUBIDEROM`; it runs on the emulated 68008 and drives the registers of the disks. Tested with the QubIDE ROM V1.56 and with QubATA V3.11 (`driver_S_ROM`).
 
 ```
-ROMPORT = qubide.rom
+QUBIDEROM = qubide.rom
 DEVICE = IDE1,disks/first.img,qubide
 DEVICE = IDE2,disks/second.img,qubide
 ```
 
-The number is the one that `WIN_DRIVE` uses for the disk. There are up to 16 pairs of master and slave, as with a drive expander: the odd numbers are the masters and the even ones their slaves, so `IDE1` and `IDE2` are the first pair, with its registers at `$FF00-$FF0F`, `IDE3` and `IDE4` the second one at `$FF10-$FF1F`, up to `$FFFF`. The ROM does not look for a slave without its master, and it needs `IDE1`.
+The number is the one that `WIN_DRIVE` uses for the disk. There are up to 16 pairs of master and slave, as with a drive expander: the odd numbers are the masters and the even ones their slaves, so `IDE1` and `IDE2` are the first pair, with its registers at `$3F00-$3F0F` from the start of the card (`$FF00-$FF0F` in the ROM port), `IDE3` and `IDE4` the second one at `$3F10-$3F1F`, up to `$3FFF`. The ROM does not look for a slave without its master, and it needs `IDE1`.
 
 The disks are not QDOS devices: the ROM owns all the `WINn` drives and gives them to the partitions, so every `DEVICE = WINn` is ignored, with a warning. The first partition of `IDE1` is `WIN1_`, and `WIN_DRIVE n,disk,partition` links any other. The ROM V1.56 detects the 32 disks, but its `WIN_DRIVE` only takes the disks 1 to 16; QubATA takes all of them. As on the real card, the ROM takes the name `MDV` for its drives when it can boot from them; use `WIN_USE win` to have `WINn_` again.
 

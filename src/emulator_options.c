@@ -88,6 +88,9 @@ struct emuOpts emuOptions[] = {
 	{ "qsrom", "",
 	  "rom in QSound expansion space (0xC0000, or the first free 16K block above RAMTOP)",
 	  EMU_OPT_CHAR, 0, NULL }, // <--- ¡ QSOUND !
+	{ "qubiderom", "",
+	  "QubIDE hard disk interface with this ROM: file[,address]. The address is hexadecimal: C000 = the ROM port (ROMPORT is ignored), any other one is also the end of the RAM if RAMTOP is above it; auto (default) = the first free 16K block above the RAM. The disks are DEVICE = IDEn,file,qubide",
+	  EMU_OPT_CHAR, 0, NULL },
 	{ "qsfreq", "", "QSound frequency in hz", EMU_OPT_INT, 0,
 	  NULL }, // <--- ¡ QSOUND !
 	{ "qsstereo", "",
