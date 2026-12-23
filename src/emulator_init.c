@@ -34,6 +34,8 @@
 #include "qimi.h"
 #include "ice.h"
 #include "thor.h"
+#include "qubide.h"
+#include "emudisk.h"
 
 // TODO: fixup iexl_general.h to not break stuff
 void InitialSetup(void);
@@ -81,6 +83,26 @@ static void emulatorStartCPU(void)
 	if (isMinerva) {
 		reg[1] = (RTOP & ~16383) | 1;
 		SetPC(0x186);
+	}
+}
+
+/* The ROM of the QubIDE owns every WINn: it gives them to the partitions of
+ * its disks. The host driver must not answer for any of them. */
+static void qubideTakeDrives(void)
+{
+	int i, k;
+
+	for (i = 0; i < MAXDEV; i++) {
+		if (!qdevs[i].qname || strcasecmp(qdevs[i].qname, "WIN"))
+			continue;
+		for (k = 0; k < 8; k++) {
+			if (!qdevs[i].Present[k])
+				continue;
+			fprintf(stderr,
+				"SQLUX WARNING: the QubIDE takes all the WIN drives, DEVICE = WIN%d ignored\n",
+				k + 1);
+			qdevs[i].Present[k] = 0;
+		}
 	}
 }
 
@@ -204,6 +226,16 @@ void emulatorInit()
 			fprintf(stderr, "Error Loading romim %s\n", romim);
 			exit(ret);
 		}
+	}
+
+	if (qubide_init())
+		exit(1);
+	if (qubide_mapped) {
+		qubideTakeDrives();
+		if (qimsi_mapped || !(strlen(romport) || strlen(romim)))
+			fprintf(stderr,
+				"SQLUX WARNING: the QubIDE needs its ROM in ROMPORT\n");
+		printf("[QUBIDE] IDE disk registers at $FF00-$FFFF\n");
 	}
 
 	if (!strcasecmp(mouse, "ICE")) {
@@ -478,6 +510,8 @@ void emulatorReset(void)
 		qimi_init();
 	if (thor_mapped)
 		thor_init();
+	if (qubide_mapped)
+		qubide_reset();
 	if (qsound_mapped || qliont_ay_mapped)
 		qsound_reset();
 	if (!ipc_lle_active())

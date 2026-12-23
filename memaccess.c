@@ -13,6 +13,7 @@
 #include "qimi.h"
 #include "ice.h"
 #include "thor.h"
+#include "qubide.h"
 #include "zx8301.h"
 
 /* A word or long access to an odd address raises an address error, as on the
@@ -135,6 +136,10 @@ rw8 ReadByte(aw32 addr)
 		return qimsi_read_byte(addr);
 	}
 
+	if (qubide_is_reg(addr)) {
+		return (rw8)qubide_read_byte(addr);
+	}
+
 	// QSound register read hook
 	if (is_qsound(addr)) {
 		return qsound_read_byte(addr - qsound_base);
@@ -183,6 +188,12 @@ rw16 ReadWord(aw32 addr)
 	if (is_qimsi(addr)) {
 		return ((rw16)qimsi_read_byte(addr) << 8) |
 		       qimsi_read_byte(addr + 1);
+	}
+
+	if (qubide_is_reg(addr)) {
+		rw16 hi = (rw16)qubide_read_byte(addr) << 8;
+
+		return hi | qubide_read_byte(addr + 1);
 	}
 
 	// QSound register read hook
@@ -235,6 +246,12 @@ rw32 ReadLong(aw32 addr)
 		       (uint16_t)ReadWord(addr + 2);
 	}
 
+	if (qubide_is_reg(addr) || qubide_is_reg(addr + 2)) {
+		rw32 hi = (rw32)ReadWord(addr) << 16;
+
+		return hi | (uint16_t)ReadWord(addr + 2);
+	}
+
 	if (is_qsound(addr) || is_qliont_ay(addr)) {
 		return ((rw32)ReadWord(addr) << 16) |
 		       (uint16_t)ReadWord(addr + 2);
@@ -267,6 +284,11 @@ void WriteByte(aw32 addr, aw8 d)
 
 	if (thor_is_reg(addr)) {
 		thor_write_byte(addr, d);
+		return;
+	}
+
+	if (qubide_is_reg(addr)) {
+		qubide_write_byte(addr, (uint8_t)d);
 		return;
 	}
 
@@ -316,6 +338,12 @@ void WriteWord(aw32 addr, aw16 d)
 		return;
 	}
 
+	if (qubide_is_reg(addr)) {
+		qubide_write_byte(addr, (uint8_t)(d >> 8));
+		qubide_write_byte(addr + 1, (uint8_t)d);
+		return;
+	}
+
 	if (is_qsound(addr)) {
 		qsound_write_byte(addr - qsound_base, (uint8_t)(d >> 8));
 		qsound_write_byte(addr - qsound_base + 1, (uint8_t)d);
@@ -354,6 +382,12 @@ void WriteLong(aw32 addr, aw32 d)
 	    qimi_is_reg(addr + 2) || qimi_is_reg(addr + 3) ||
 	    thor_is_reg(addr) || thor_is_reg(addr + 1) ||
 	    thor_is_reg(addr + 2) || thor_is_reg(addr + 3)) {
+		WriteWord(addr, (uint16_t)(d >> 16));
+		WriteWord(addr + 2, (uint16_t)d);
+		return;
+	}
+
+	if (qubide_is_reg(addr) || qubide_is_reg(addr + 2)) {
 		WriteWord(addr, (uint16_t)(d >> 16));
 		WriteWord(addr + 2, (uint16_t)d);
 		return;
