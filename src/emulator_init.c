@@ -180,6 +180,9 @@ static void qubideFit(const char *romDir, uint32_t base)
 	}
 	if (qubide_has_images())
 		qubideTakeDrives();
+	else
+		fprintf(stderr,
+			"SQLUX WARNING: the QubIDE has no disks (DEVICE = IDEn,file,qubide), its ROM may wait for them\n");
 	printf("[QUBIDE] ROM '%s' at $%06X, IDE disk registers at $%06X\n",
 	       qubide_rom, base, base + QUBIDE_REG_OFFSET);
 }
@@ -279,9 +282,9 @@ void emulatorInit()
 		       qubide_at, RTOP / 1024);
 	}
 	/* QDOS runs out of memory with the slave blocks of a directory driver
-	 * if RAMTOP is not a multiple of 16K; Minerva rounds it down itself */
-	if (qubide_rom && RTOP & 0x3FFF) {
-		RTOP &= ~0x3FFF;
+	 * if RAMTOP is not a multiple of 32K */
+	if (qubide_rom && RTOP & 0x7FFF) {
+		RTOP &= ~0x7FFF;
 		printf("QubIDE: RAMTOP rounded down to %dK\n", RTOP / 1024);
 	}
 
