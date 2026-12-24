@@ -1262,15 +1262,24 @@ int QHostIO(struct mdvFile *f, int op, int fstype)
 		reg[1] = qlseek(f, reg[1], SEEK_SET);
 		break;
 	case 0x45: /* medium information */
-		reg[1] = 0x7fff7fff; /* fake number for now */
-		memset((char *)memBase + aReg[1], ' ', 10);
+	{
+		const char *name;
+		
+		reg[1] = 0x7fff7fff;
+
 		if (GET_FILESYS(f) >= 0)
-			strncpy((char *)memBase + aReg[1],
-				qdevs[GET_FILESYS(f)].mountPoints[GET_DRIVE(f)],
-				10);
+			name = qdevs[GET_FILESYS(f)].mountPoints[GET_DRIVE(f)];
 		else
-			strncpy((char *)memBase + aReg[1], "uQVFSx     ", 10);
+			name = "uQVFSx";
+
+		for (i = 0; i < 10; i++) {
+			if (*name)
+				WriteByte(aReg[1]++, *name++);
+			else
+				WriteByte(aReg[1]++, ' ');
+		}
 		break;
+	}
 	case 0x46: /* set file header */
 		h = aReg[1] + (Ptr)memBase;
 		/*count=(uw16)reg[1];*/
