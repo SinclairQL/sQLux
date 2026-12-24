@@ -86,10 +86,10 @@ struct emuOpts emuOptions[] = {
 	  "mouse emulation type: QIMSI = QIMSI PS/2 mouse registers in the ROM port ($FED0-$FEDF), disables ROMPORT; QIMI = QJump QIMI mouse interface ($1BF9C-$1BFBE). ICE = Eidersoft mICE bus mouse in the ROM port cartridge ($FFFE/$FFFF). THOR = CST Thor mouse port (MC6821 PIA at $FE040-$FE04F, repeated every $100 up to $FFF40). All replace the Pointer Environment mouse",
 	  EMU_OPT_CHAR, 0, NULL },
 	{ "qsrom", "",
-	  "QSound card with this ROM: file[,address]. The address is hexadecimal: C000 = the ROM port (ROMPORT is ignored), any other one is also the end of the RAM if RAMTOP is above it; auto (default) = 0xC0000, or the first free 16K block above the RAM",
+	  "QSound card with this ROM: file[,address]. The address is hexadecimal: C000 = the ROM port (ROMPORT is ignored), 10000 or 14000 (Minerva only; IOROM1 or IOROM2 is ignored), any other one is also the end of the RAM if RAMTOP is above it; auto (default) = 0xC0000, or the first free 16K block above the RAM",
 	  EMU_OPT_CHAR, 0, NULL }, // <--- ¡ QSOUND !
 	{ "qubiderom", "",
-	  "QubIDE hard disk interface with this ROM: file[,address]. The address is hexadecimal: C000 = the ROM port (ROMPORT is ignored), any other one is also the end of the RAM if RAMTOP is above it; auto (default) = the first free 16K block above the RAM. The disks are DEVICE = IDEn,file,qubide",
+	  "QubIDE hard disk interface with this ROM: file[,address]. The address is hexadecimal: C000 = the ROM port (ROMPORT is ignored), 10000 or 14000 (Minerva only; IOROM1 or IOROM2 is ignored), any other one is also the end of the RAM if RAMTOP is above it; auto (default) = the first free 16K block above the RAM. The disks are DEVICE = IDEn,file,qubide",
 	  EMU_OPT_CHAR, 0, NULL },
 	{ "jsextraram", "",
 	  "patch the ROM search of QDOS (JS and similar, not Minerva), that ends at 0x100000, to find QSROM and QUBIDEROM above it (1 = on, 0 = off)",

@@ -108,7 +108,8 @@ static int loadRom(const char *romDir, const char *romName, uint32_t addr,
 		   size_t size);
 
 /* The expansion cards. The QL finds them in any 16K block: up to 16 from
- * $C0000 to $FFFFF, and one more in the ROM port. Each one has an option
+ * $C0000 to $FFFFF, and three more in the ROM area: the ROM port and, only
+ * with Minerva, $10000 and $14000. Each one has an option
  * NAME = file[,address] and all of them are placed in the same way; to add
  * another card, add its line to cards[], with the place and size of its
  * registers (see expcard.h). Those without an address (auto) go in the order
@@ -171,15 +172,50 @@ static void cardParseOption(struct expcard *c)
 		num = *a == '$' ? a + 1 : a;
 		c->at = strtoul(num, &end, 16);
 		if (end == num || *end || (c->at & (CARD_SIZE - 1)) ||
-		    (c->at != QL_ROM_PORT_BASE &&
+		    (c->at != QL_ROM_PORT_BASE && c->at != QL_ROM2_BASE &&
+		     c->at != QL_ROM3_BASE &&
 		     (c->at < 256 * 1024 || c->at > 0x1000000 - CARD_SIZE))) {
 			fprintf(stderr,
-				"Error: %s address %s: use auto, C000 or a multiple of 4000 (hexadecimal) between 40000 and FFC000\n",
+				"Error: %s address %s: use auto, C000, 10000, 14000 or a multiple of 4000 (hexadecimal) between 40000 and FFC000\n",
 				c->option, a);
 			exit(1);
 		}
 	}
 	sdsfree(a);
+}
+
+static void cardDrop(struct expcard *c)
+{
+	sdsfree(c->rom);
+	c->rom = NULL;
+	c->at = 0;
+}
+
+/* The Trump Card can not be moved. Its ROM is at $10000-$17FFF and, until it
+ * starts, at $C0000-$C7FFF too */
+static int trumpFitted(void)
+{
+	return strlen(emulatorOptionString("trumprom")) > 0;
+}
+
+static int trumpUses(uint32_t base)
+{
+	return base - TRUMP_ROM_BASE < TRUMP_ROM_SIZE ||
+	       base - TRUMP_WIN_BASE < TRUMP_ROM_SIZE;
+}
+
+static void trumpDropsCards(void)
+{
+	if (!trumpFitted())
+		return;
+	FOR_CARDS(c) {
+		if (!c->at || !trumpUses(c->at))
+			continue;
+		fprintf(stderr,
+			"SQLUX WARNING: the Trump Card uses $10000-$17FFF and $C0000-$C7FFF, the %s at $%X is disabled\n",
+			c->name, c->at);
+		cardDrop(c);
+	}
 }
 
 /* QLIONT_AY is the chip of the QSound at $80002A/$800028, without ROM: they
@@ -192,9 +228,7 @@ static void qliontDropsQsound(void)
 		return;
 	fprintf(stderr,
 		"SQLUX WARNING: QLIONT_AY and QSROM are mutually exclusive, QSROM disabled (QLIONT_AY has preference)\n");
-	sdsfree(c->rom);
-	c->rom = NULL;
-	c->at = 0;
+	cardDrop(c);
 }
 
 /* Reads the options of the cards. One at a given address below RAMTOP is the
@@ -203,6 +237,7 @@ static void cardsParse(void)
 {
 	FOR_CARDS(c)
 		cardParseOption(c);
+	trumpDropsCards();
 	qliontDropsQsound();
 	FOR_CARDS(c) {
 		for (struct expcard *d = cards; d < c; d++) {
@@ -221,13 +256,31 @@ static void cardsParse(void)
 	}
 }
 
-/* The card in the ROM port, NULL = none */
-static const struct expcard *cardInRomPort(void)
+/* Who has the 16K at base of the ROM area ($C000, $10000 or $14000), NULL =
+ * nobody. The order is: Trump Card, expansion cards and, last, ROMPORT,
+ * IOROM1 and IOROM2 */
+static const char *romAreaOwner(uint32_t base)
 {
+	if (trumpFitted() && trumpUses(base))
+		return "Trump Card";
 	FOR_CARDS(c)
-		if (c->at == QL_ROM_PORT_BASE)
-			return c;
+		if (c->at == base)
+			return c->name;
 	return NULL;
+}
+
+/* The ROM of the option for the 16K at base, "" = none or there is a card */
+static const char *romAreaOption(const char *option, const char *label,
+				 uint32_t base)
+{
+	const char *rom = emulatorOptionString(option);
+	const char *owner = romAreaOwner(base);
+
+	if (!strlen(rom) || !owner)
+		return rom;
+	fprintf(stderr, "SQLUX WARNING: the %s is at $%X, %s ignored\n", owner,
+		base, label);
+	return "";
 }
 
 /* The end of the reserved area, with room for the cards at their address */
@@ -244,6 +297,8 @@ static uint32_t expansionLimit(void)
 /* What is in the 16K at base, besides the cards: NULL = nothing */
 static const char *blockUser(uint32_t base)
 {
+	if (trump_mapped && trumpUses(base))
+		return "the Trump Card";
 	if (thor_mapped && base == (THOR_IO_BASE & ~(CARD_SIZE - 1)))
 		return "the THOR mouse";
 	if (qliont_ay_mapped && base == (QLIONT_AY_BASE & ~(CARD_SIZE - 1)))
@@ -307,6 +362,11 @@ static void cardsFit(const char *romDir)
 			       base + c->io_offset + c->io_size - 1);
 		}
 		printf("\n");
+		if (!isMinerva &&
+		    (base == QL_ROM2_BASE || base == QL_ROM3_BASE))
+			fprintf(stderr,
+				"SQLUX WARNING: only Minerva looks for ROMs at $%X, this SYSROM will not start the %s\n",
+				base, c->name);
 	}
 }
 
@@ -475,11 +535,13 @@ void emulatorInit()
 
 	const char *romdir = emulatorOptionString("romdir");
 	const char *sysrom = emulatorOptionString("sysrom");
-	const char *romport = emulatorOptionString("romport");
-	const char *romim = emulatorOptionString("romim");
+	// The cards have preference over the ROMs of these options
+	const char *romport =
+		romAreaOption("romport", "ROMPORT", QL_ROM_PORT_BASE);
+	const char *romim = romAreaOption("romim", "ROMIM", QL_ROM_PORT_BASE);
 	const char *mouse = emulatorOptionString("mouse");
-	const char *iorom1 = emulatorOptionString("iorom1");
-	const char *iorom2 = emulatorOptionString("iorom2");
+	const char *iorom1 = romAreaOption("iorom1", "IOROM1", QL_ROM2_BASE);
+	const char *iorom2 = romAreaOption("iorom2", "IOROM2", QL_ROM3_BASE);
 	const char *trumprom = emulatorOptionString("trumprom");
 
 	ret = emulatorLoadRom(romdir, sysrom, QL_ROM_BASE, QL_ROM_SIZE);
@@ -488,20 +550,14 @@ void emulatorInit()
 		exit(ret);
 	}
 
-	// A card in the ROM port takes precedence over anything else there
-	const struct expcard *port_card = cardInRomPort();
-	if (port_card) {
-		if (strlen(romport) || strlen(romim))
-			fprintf(stderr,
-				"SQLUX WARNING: the %s is at $C000, ROMPORT ignored\n",
-				port_card->name);
-		romport = romim = "";
-		if (!strcasecmp(mouse, "QIMSI") || !strcasecmp(mouse, "ICE")) {
-			fprintf(stderr,
-				"SQLUX WARNING: the %s is at $C000, MOUSE = %s disabled\n",
-				port_card->name, mouse);
-			mouse = "";
-		}
+	// Nor the mice of the ROM port with a card there
+	const char *port_card = romAreaOwner(QL_ROM_PORT_BASE);
+	if (port_card &&
+	    (!strcasecmp(mouse, "QIMSI") || !strcasecmp(mouse, "ICE"))) {
+		fprintf(stderr,
+			"SQLUX WARNING: the %s is at $C000, MOUSE = %s disabled\n",
+			port_card, mouse);
+		mouse = "";
 	}
 
 	// The QIMSI registers live in the ROM port: MOUSE = QIMSI takes
@@ -611,9 +667,6 @@ void emulatorInit()
 	}
 
 	if (strlen(trumprom)) {
-		if (strlen(iorom1) || strlen(iorom2))
-			fprintf(stderr,
-				"SQLUX WARNING: TRUMPROM takes $10000-$17FFF, IOROM1 and IOROM2 are replaced\n");
 		ret = emulatorLoadRom(romdir, trumprom, TRUMP_ROM_BASE,
 				      TRUMP_ROM_SIZE);
 		if (ret < 0) {
