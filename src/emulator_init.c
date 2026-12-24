@@ -36,12 +36,11 @@
 #include "thor.h"
 #include "qubide.h"
 #include "emudisk.h"
+#include "expcard.h"
 
 // TODO: fixup iexl_general.h to not break stuff
 void InitialSetup(void);
-extern int qsound_mapped; /* memaccess.c */
 extern int qliont_ay_mapped; /* memaccess.c */
-extern uint32_t qsound_base; /* memaccess.c */
 extern uint32_t mem_limit; /* memaccess.c */
 extern uint32_t mem_limit_for(uint32_t rtop); /* memaccess.c */
 
@@ -62,14 +61,12 @@ void KillSound(void); /* QL_sound.c */
 void MouseReset(void); /* xqlmouse.c */
 
 /* The ROMs as they were loaded, before LoadMainRom() patches them: the
- * first 128K of the address space (system ROM, ROM port and I/O area) and
- * the QSound ROM. A reset puts them back, as the patches are replaced by the
- * original code once they have done their job, and some of them save the
- * code they replace. */
+ * first 128K of the address space (system ROM, ROM port and I/O area). A
+ * reset puts them back, as the patches are replaced by the original code once
+ * they have done their job, and some of them save the code they replace. The
+ * ROMs of the expansion cards are in cards[]. */
 #define ROM_IMAGE_SIZE 0x20000
-#define QSROM_SIZE 8192
 static uint8_t *rom_image = NULL;
-static uint8_t *qsrom_image = NULL;
 
 /* The 68008 leaves reset. Minerva is entered through its warm start at $186
  * with bit 0 of D1 set and the top of the RAM in the rest of D1: it skips
@@ -106,85 +103,225 @@ static void qubideTakeDrives(void)
 	}
 }
 
-int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
-		    size_t size);
+static int loadRom(const char *romDir, const char *romName, uint32_t addr,
+		   size_t size);
 
-/* QUBIDEROM = file[,address]: the file and the address of the card, or 0 if
- * it has to be placed above the RAM (auto) */
-static sds qubide_rom = NULL;
-static uint32_t qubide_at = 0;
-static uint8_t *qubide_image = NULL;
+/* The expansion cards. The QL finds them in any 16K block: up to 16 from
+ * $C0000 to $FFFFF, and one more in the ROM port. Each one has an option
+ * NAME = file[,address] and all of them are placed in the same way; to add
+ * another card, add its line to cards[], with the place and size of its
+ * registers (see expcard.h). Those without an address (auto) go in the order
+ * of the table. */
+#define CARD_AUTO_BASE 0x000C0000
 
-static void qubideParseOption(const char *opt)
+static int qubideInit(void)
 {
-	const char *comma = strrchr(opt, ','), *a;
-	char *end;
-
-	if (!strlen(opt))
-		return;
-	qubide_rom = comma ? sdsnewlen(opt, comma - opt) : sdsnew(opt);
-	sdstrim(qubide_rom, " \t");
-	if (!comma)
-		return;
-	a = comma + 1 + strspn(comma + 1, " \t");
-	if (!*a || !strcasecmp(a, "auto"))
-		return;
-	if (*a == '$')
-		a++;
-	qubide_at = strtoul(a, &end, 16);
-	if (end == a || end[strspn(end, " \t")] ||
-	    (qubide_at & (QUBIDE_SIZE - 1)) ||
-	    (qubide_at != QL_ROM_PORT_BASE &&
-	     (qubide_at < 256 * 1024 || qubide_at > 0x1000000 - QUBIDE_SIZE))) {
-		fprintf(stderr,
-			"Error: QUBIDEROM address %s: use auto, C000 or a multiple of 4000 (hexadecimal) between 40000 and FFC000\n",
-			comma + 1);
-		exit(1);
-	}
-}
-
-/* The end of the reserved area, with room for the QubIDE at its address */
-static uint32_t expansionLimit(void)
-{
-	uint32_t limit = mem_limit_for(RTOP);
-
-	return limit < qubide_at + QUBIDE_SIZE ? qubide_at + QUBIDE_SIZE : limit;
-}
-
-/* What else is in the 16K at base, NULL = nothing */
-static const char *blockUser(uint32_t base)
-{
-	if (qsound_mapped && base == qsound_base)
-		return "QSound";
-	if (thor_mapped && base == (THOR_IO_BASE & ~0x3FFFu))
-		return "the THOR mouse";
-	if (qliont_ay_mapped && base == (QLIONT_AY_BASE & ~0x3FFFu))
-		return "QLIONT_AY";
-	return NULL;
-}
-
-static void qubideFit(const char *romDir, uint32_t base)
-{
-	if (emulatorLoadRom(romDir, qubide_rom, base, QUBIDE_SIZE) < 0) {
-		fprintf(stderr, "Error Loading qubiderom %s\n", qubide_rom);
-		exit(1);
-	}
-	if (qubide_init(base))
-		exit(1);
-	/* the reset puts back the ROMs of the first 128K, see rom_image */
-	if (base >= ROM_IMAGE_SIZE) {
-		qubide_image = malloc(QUBIDE_SIZE);
-		if (qubide_image)
-			memcpy(qubide_image, (char *)memBase + base,
-			       QUBIDE_SIZE);
-	}
+	if (qubide_init())
+		return -1;
 	if (qubide_has_images())
 		qubideTakeDrives();
 	else
 		fprintf(stderr,
 			"SQLUX WARNING: the QubIDE has no disks (DEVICE = IDEn,file,qubide), its ROM may wait for them\n");
-	printf("[QUBIDE] ROM '%s' at $%06X, IDE disk registers at $%06X\n",
-	       qubide_rom, base, base + QUBIDE_REG_OFFSET);
+	return 0;
+}
+
+enum { CARD_QSOUND, CARD_QUBIDE, CARDS };
+
+static struct expcard cards[CARDS] = {
+	[CARD_QSOUND] = {
+		.name = "QSound",
+		.option = "qsrom",
+		.io_offset = 0x2000,
+		.io_size = 0x2000,
+		.read = qsound_read_byte,
+		.write = qsound_write_byte,
+		.reset = qsound_reset,
+	},
+	[CARD_QUBIDE] = {
+		.name = "QubIDE",
+		.option = "qubiderom",
+		.io_offset = QUBIDE_REG_OFFSET,
+		.io_size = QUBIDE_REG_SIZE,
+		.read = qubide_read_byte,
+		.write = qubide_write_byte,
+		.init = qubideInit,
+		.reset = qubide_reset,
+	},
+};
+
+#define FOR_CARDS(c) for (struct expcard *c = cards; c < cards + CARDS; c++)
+
+static void cardParseOption(struct expcard *c)
+{
+	const char *opt = emulatorOptionString(c->option);
+	const char *comma = strrchr(opt, ',');
+	sds a;
+	char *num, *end;
+
+	if (!strlen(opt))
+		return;
+	c->rom = comma ? sdsnewlen(opt, comma - opt) : sdsnew(opt);
+	sdstrim(c->rom, " \t");
+	if (!comma)
+		return;
+	a = sdstrim(sdsnew(comma + 1), " \t");
+	if (*a && strcasecmp(a, "auto")) {
+		num = *a == '$' ? a + 1 : a;
+		c->at = strtoul(num, &end, 16);
+		if (end == num || *end || (c->at & (CARD_SIZE - 1)) ||
+		    (c->at != QL_ROM_PORT_BASE &&
+		     (c->at < 256 * 1024 || c->at > 0x1000000 - CARD_SIZE))) {
+			fprintf(stderr,
+				"Error: %s address %s: use auto, C000 or a multiple of 4000 (hexadecimal) between 40000 and FFC000\n",
+				c->option, a);
+			exit(1);
+		}
+	}
+	sdsfree(a);
+}
+
+/* QLIONT_AY is the chip of the QSound at $80002A/$800028, without ROM: they
+ * can not be both, unless the RAM is there and it is QLIONT_AY which is not */
+static void qliontDropsQsound(void)
+{
+	struct expcard *c = &cards[CARD_QSOUND];
+
+	if (!c->rom || !emulatorOptionInt("qliont_ay") || RTOP > QLIONT_AY_BASE)
+		return;
+	fprintf(stderr,
+		"SQLUX WARNING: QLIONT_AY and QSROM are mutually exclusive, QSROM disabled (QLIONT_AY has preference)\n");
+	sdsfree(c->rom);
+	c->rom = NULL;
+	c->at = 0;
+}
+
+/* Reads the options of the cards. One at a given address below RAMTOP is the
+ * end of the RAM */
+static void cardsParse(void)
+{
+	FOR_CARDS(c)
+		cardParseOption(c);
+	qliontDropsQsound();
+	FOR_CARDS(c) {
+		for (struct expcard *d = cards; d < c; d++) {
+			if (!c->at || c->at != d->at)
+				continue;
+			fprintf(stderr,
+				"Error: the %s and the %s have the same address $%06X\n",
+				d->name, c->name, c->at);
+			exit(1);
+		}
+		if (c->at < 256 * 1024 || c->at >= RTOP)
+			continue;
+		RTOP = c->at;
+		printf("The %s at $%06X ends the RAM: RAMTOP is now %dK\n",
+		       c->name, c->at, RTOP / 1024);
+	}
+}
+
+/* The card in the ROM port, NULL = none */
+static const struct expcard *cardInRomPort(void)
+{
+	FOR_CARDS(c)
+		if (c->at == QL_ROM_PORT_BASE)
+			return c;
+	return NULL;
+}
+
+/* The end of the reserved area, with room for the cards at their address */
+static uint32_t expansionLimit(void)
+{
+	uint32_t limit = mem_limit_for(RTOP);
+
+	FOR_CARDS(c)
+		if (c->at && limit < c->at + CARD_SIZE)
+			limit = c->at + CARD_SIZE;
+	return limit;
+}
+
+/* What is in the 16K at base, besides the cards: NULL = nothing */
+static const char *blockUser(uint32_t base)
+{
+	if (thor_mapped && base == (THOR_IO_BASE & ~(CARD_SIZE - 1)))
+		return "the THOR mouse";
+	if (qliont_ay_mapped && base == (QLIONT_AY_BASE & ~(CARD_SIZE - 1)))
+		return "QLIONT_AY";
+	return NULL;
+}
+
+static int blockIsFree(uint32_t base)
+{
+	FOR_CARDS(c)
+		if (c->at == base || c->base == base)
+			return 0;
+	return !blockUser(base);
+}
+
+/* Fits the cards, each one at its address or, with auto, in the first free
+ * 16K block above the RAM (not below $0C0000) up to mem_limit. If there is
+ * none the card is disabled. */
+static void cardsFit(const char *romDir)
+{
+	FOR_CARDS(c) {
+		uint32_t base = c->at;
+
+		if (!c->rom)
+			continue;
+		if (base) {
+			if (blockUser(base))
+				fprintf(stderr,
+					"SQLUX WARNING: the %s at $%06X overlaps %s\n",
+					c->name, base, blockUser(base));
+		} else {
+			base = RTOP > CARD_AUTO_BASE ?
+				       (RTOP + CARD_SIZE - 1) &
+					       ~(CARD_SIZE - 1) :
+				       CARD_AUTO_BASE;
+			while (base + CARD_SIZE <= mem_limit &&
+			       !blockIsFree(base))
+				base += CARD_SIZE;
+		}
+		if (base + CARD_SIZE > mem_limit) {
+			fprintf(stderr,
+				"SQLUX WARNING: %s disabled, no free 16K block between RAMTOP %dK and the end of the reserved memory (%dK)\n",
+				c->name, RTOP / 1024, mem_limit / 1024);
+			continue;
+		}
+		if (loadRom(romDir, c->rom, base, CARD_SIZE) < 0) {
+			fprintf(stderr, "Error Loading %s %s\n", c->option,
+				c->rom);
+			exit(1);
+		}
+		if (c->init && c->init())
+			exit(1);
+		c->base = base;
+		c->image = malloc(CARD_SIZE);
+		if (c->image)
+			memcpy(c->image, (char *)memBase + base, CARD_SIZE);
+		printf("[%s] ROM '%s' at $%06X", c->name, c->rom, base);
+		if (c->io_size) {
+			expcard_block[base >> CARD_SHIFT] = c;
+			printf(", I/O at $%06X-$%06X", base + c->io_offset,
+			       base + c->io_offset + c->io_size - 1);
+		}
+		printf("\n");
+	}
+}
+
+/* The driver of the QubIDE finds its slave blocks from sv_free, and needs it
+ * to be a multiple of 512. Minerva rounds it, but JS does not: the size of
+ * its tables is right only with RAM in steps of 64K up to 384K, and of 32K
+ * above (its own RAM test goes in steps of 64K). */
+static void qubideCheckRam(void)
+{
+	uint32_t step = RTOP > 384 * 1024 ? 32 * 1024 : 64 * 1024;
+
+	if (isMinerva || !cards[CARD_QUBIDE].base || !(RTOP % step))
+		return;
+	fprintf(stderr,
+		"SQLUX WARNING: with this SYSROM (JS and similar, not Minerva) the disks of the QubIDE may fail with RAMTOP = %d, use a multiple of %d (e.g. %d)\n",
+		RTOP / 1024, step / 1024, RTOP / step * step / 1024);
 }
 
 /* QDOS (but not Minerva) looks for ROMs up to $100000 only: CMPA.L
@@ -195,10 +332,9 @@ static void extendRomScan(void)
 	uint32_t end = 0, a;
 	uint8_t *m = (uint8_t *)memBase;
 
-	if (qsound_mapped)
-		end = qsound_base + 0x4000;
-	if (qubide_mapped && qubide_base + QUBIDE_SIZE > end)
-		end = qubide_base + QUBIDE_SIZE;
+	FOR_CARDS(c)
+		if (c->base && c->base + CARD_SIZE > end)
+			end = c->base + CARD_SIZE;
 	if (isMinerva || end <= 0x00100000)
 		return;
 	if (!emulatorOptionInt("jsextraram")) {
@@ -216,8 +352,9 @@ static void extendRomScan(void)
 		"SQLUX WARNING: this SYSROM may not find the ROMs above $100000\n");
 }
 
-int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
-		    size_t size)
+/* Loads a ROM of up to size bytes at addr */
+static int loadRom(const char *romDir, const char *romName, uint32_t addr,
+		   size_t size)
 {
 	struct stat romStat;
 	int ret, romFile;
@@ -235,9 +372,7 @@ int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
 			"FUNC: %s ERR: Rom Size Error VAL: %zd != %jd\n",
 			__func__, size, (intmax_t)romStat.st_size);
 		return -1;
-	} else if (romStat.st_size < size)
-		printf("SQLUX WARNING: ROM %s is not %zuk\n", romName,
-		       size / 1024);
+	}
 
 	romFile = open(romPath, O_RDONLY);
 	if (romFile < 0) {
@@ -254,6 +389,18 @@ int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
 
 	sdsfree(romPath);
 
+	return ret;
+}
+
+/* The same, with a warning if it is smaller */
+int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
+		    size_t size)
+{
+	int ret = loadRom(romDir, romName, addr, size);
+
+	if (ret >= 0 && ret < size)
+		printf("SQLUX WARNING: ROM %s is not %zuk\n", romName,
+		       size / 1024);
 	return ret;
 }
 
@@ -281,18 +428,7 @@ void emulatorInit()
 		exit(1);
 	}
 
-	qubideParseOption(emulatorOptionString("qubiderom"));
-	if (qubide_at >= 256 * 1024 && qubide_at < RTOP) {
-		RTOP = qubide_at;
-		printf("The QubIDE at $%06X ends the RAM: RAMTOP is now %dK\n",
-		       qubide_at, RTOP / 1024);
-	}
-	/* QDOS runs out of memory with the slave blocks of a directory driver
-	 * if RAMTOP is not a multiple of 32K */
-	if (qubide_rom && RTOP & 0x7FFF) {
-		RTOP &= ~0x7FFF;
-		printf("QubIDE: RAMTOP rounded down to %dK\n", RTOP / 1024);
-	}
+	cardsParse();
 
 	// At least 1 MB is allocated to memBase to ensure the $0C0000 zone fits within the PC's memory
 	// Memory reserved above RTOP for the expansions, see mem_limit_for()
@@ -319,7 +455,6 @@ void emulatorInit()
 	const char *mouse = emulatorOptionString("mouse");
 	const char *iorom1 = emulatorOptionString("iorom1");
 	const char *iorom2 = emulatorOptionString("iorom2");
-	const char *qsrom = emulatorOptionString("qsrom");
 
 	ret = emulatorLoadRom(romdir, sysrom, QL_ROM_BASE, QL_ROM_SIZE);
 	if (ret < 0) {
@@ -327,19 +462,20 @@ void emulatorInit()
 		exit(ret);
 	}
 
-	// The QubIDE in the ROM port takes precedence over anything else there
-	if (qubide_at == QL_ROM_PORT_BASE) {
+	// A card in the ROM port takes precedence over anything else there
+	const struct expcard *port_card = cardInRomPort();
+	if (port_card) {
 		if (strlen(romport) || strlen(romim))
 			fprintf(stderr,
-				"SQLUX WARNING: the QubIDE is at $C000, ROMPORT ignored\n");
+				"SQLUX WARNING: the %s is at $C000, ROMPORT ignored\n",
+				port_card->name);
 		romport = romim = "";
 		if (!strcasecmp(mouse, "QIMSI") || !strcasecmp(mouse, "ICE")) {
 			fprintf(stderr,
-				"SQLUX WARNING: the QubIDE is at $C000, MOUSE = %s disabled\n",
-				mouse);
+				"SQLUX WARNING: the %s is at $C000, MOUSE = %s disabled\n",
+				port_card->name, mouse);
 			mouse = "";
 		}
-		qubideFit(romdir, qubide_at);
 	}
 
 	// The QIMSI registers live in the ROM port: MOUSE = QIMSI takes
@@ -463,12 +599,7 @@ void emulatorInit()
 		RTOP = 4096 * 1024;
 	mem_limit = expansionLimit();
 
-	// If QSROM is defined in sqlux.ini, the QSound card is fitted: a 16K
-	// block with the 8K ROM followed by the registers ($2000 and $3000
-	// from its base). With RAM up to $0C0000 it sits at $0C0000. With more
-	// RAM it goes in the first free 16K block between RTOP and mem_limit
-	// (the reserved area above the RAM), and the card is disabled if there
-	// is none.
+	qliontDropsQsound(); /* RTOP may be lower now */
 	if (emulatorOptionInt("qliont_ay")) {
 		// Same chip as QSound, without ROM, at $80002A/$800028
 		if (RTOP > QLIONT_AY_BASE) {
@@ -478,79 +609,14 @@ void emulatorInit()
 		} else {
 			qliont_ay_mapped = 1;
 			printf("[QLIONT_AY] AY-3-8910 at $80002A (control) and $800028 (data)\n");
-			if (strlen(qsrom))
-				fprintf(stderr,
-					"SQLUX WARNING: QLIONT_AY and QSROM are mutually exclusive, QSROM disabled (QLIONT_AY has preference)\n");
-		}
-	}
-	if (strlen(qsrom) && !qliont_ay_mapped) {
-		uint32_t base = 0x000C0000;
-		int ok = 1;
-
-		if (RTOP > 0x000C0000) {
-			base = (RTOP + 0x3FFF) & ~0x3FFFu;
-			if (base == qubide_at)
-				base += 0x4000;
-			if (base + 0x4000 > mem_limit) {
-				fprintf(stderr,
-					"SQLUX WARNING: QSound disabled, no free 16K block between RAMTOP %dK and the end of the reserved memory (%dK)\n",
-					RTOP / 1024, mem_limit / 1024);
-				ok = 0;
-			} else {
-				fprintf(stderr,
-					"SQLUX WARNING: QSound moved to address $%06X, as the RAM (RAMTOP %dK) overlaps $0C0000\n",
-					base, RTOP / 1024);
-			}
-		} else if (qubide_at == base) {
-			base += 0x4000;
-			fprintf(stderr,
-				"SQLUX WARNING: QSound moved to address $%06X, as the QubIDE is at $0C0000\n",
-				base);
-		}
-		if (ok) {
-			ret = emulatorLoadRom(romdir, qsrom, base, 8192);
-			if (ret < 0) {
-				fprintf(stderr, "Error Loading qsrom %s\n",
-					qsrom);
-				exit(ret);
-			}
-			qsound_base = base;
-			qsound_mapped = 1;
-			qsrom_image = malloc(QSROM_SIZE);
-			if (qsrom_image)
-				memcpy(qsrom_image, (char *)memBase + base,
-				       QSROM_SIZE);
-			printf("[QSOUND] Loading QSound ROM '%s' allocated at $%06X\n",
-			       qsrom, base);
 		}
 	}
 
-	// The QubIDE goes at the address of QUBIDEROM or, as QSound and after
-	// it, in the first free 16K block above the RAM (not below $0C0000)
-	if (qubide_rom && qubide_at != QL_ROM_PORT_BASE) {
-		uint32_t base = qubide_at;
-
-		if (!base) {
-			base = RTOP > 0x000C0000 ? (RTOP + 0x3FFF) & ~0x3FFFu :
-						   0x000C0000;
-			while (base + QUBIDE_SIZE <= mem_limit &&
-			       blockUser(base))
-				base += QUBIDE_SIZE;
-		} else if (blockUser(base)) {
-			fprintf(stderr,
-				"SQLUX WARNING: the QubIDE at $%06X overlaps %s\n",
-				base, blockUser(base));
-		}
-		if (base + QUBIDE_SIZE > mem_limit)
-			fprintf(stderr,
-				"SQLUX WARNING: QubIDE disabled, no free 16K block between RAMTOP %dK and the end of the reserved memory (%dK)\n",
-				RTOP / 1024, mem_limit / 1024);
-		else
-			qubideFit(romdir, base);
-	} else if (!qubide_rom && qubide_has_images()) {
+	cardsFit(romdir);
+	if (!cards[CARD_QUBIDE].rom && qubide_has_images())
 		fprintf(stderr,
 			"SQLUX WARNING: DEVICE = IDEn needs the QubIDE, set QUBIDEROM\n");
-	}
+	qubideCheckRam();
 	extendRomScan();
 
 	if (isMinerva) {
@@ -652,10 +718,9 @@ void emulatorReset(void)
 
 	if (rom_image)
 		memcpy(memBase, rom_image, ROM_IMAGE_SIZE);
-	if (qsrom_image)
-		memcpy((char *)memBase + qsound_base, qsrom_image, QSROM_SIZE);
-	if (qubide_image)
-		memcpy((char *)memBase + qubide_base, qubide_image, QUBIDE_SIZE);
+	FOR_CARDS(c)
+		if (c->image)
+			memcpy((char *)memBase + c->base, c->image, CARD_SIZE);
 	LoadMainRom();
 	extendRomScan();
 
@@ -676,9 +741,10 @@ void emulatorReset(void)
 		qimi_init();
 	if (thor_mapped)
 		thor_init();
-	if (qubide_mapped)
-		qubide_reset();
-	if (qsound_mapped || qliont_ay_mapped)
+	FOR_CARDS(c)
+		if (c->base && c->reset)
+			c->reset();
+	if (qliont_ay_mapped)
 		qsound_reset();
 	if (!ipc_lle_active())
 		KillSound();

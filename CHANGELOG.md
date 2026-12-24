@@ -6,6 +6,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 ### Added
+- `QSROM = file[,address]`: the address of the QSound card can be given, or `auto` (default), as in `QUBIDEROM`, so the QubIDE can go before it. With `C000` it is in the ROM port, and `ROMPORT` and the QIMSI and ICE mice are ignored
 - `JSEXTRARAM` option: patches the QDOS ROMs (JS and similar), that only look for expansion ROMs up to $100000, to find `QSROM` and `QUBIDEROM` above it when RAMTOP is over 1M
 - `DEVICE = IDEn,file,qubide` (`IDE1` to `IDE32`): QubIDE hard disk interface emulated at hardware level, with its ROM (`QUBIDEROM = file[,address]`) running on the 68008. The card can be in the ROM port, at a given address (that ends the RAM) or, by default, in the first free 16K above the RAM, after QSound. There are up to 16 pairs of master and slave, and the disks are raw images, that the ROM can `FORMAT`; their partitions are the `WINn` drives, and any `DEVICE = WINn` is ignored
 - Sub-directories on the native disk images (`.img`, QL5A/QL5B) and on QXL.WIN files (`.win`) with TK2 or any level 2 driver: `MAKE_DIR` (FS.MKDIR), `RENAME` (FS.RENAME, also moving a file or a directory with its contents to another directory), and `DELETE` of empty directories. Files can be created in nested directories of floppies, which only worked in the root before, and the floppy file numbers are kept in the directory entry like a level 2 system does
