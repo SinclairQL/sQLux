@@ -286,6 +286,7 @@ Fits a QSound card with this ROM, found in the ROMDIR directory. An address can 
 
 - `auto`, or no address: the first free 16K block above the RAM, from 0xC0000 (the usual one, with RAMTOP up to 768K) to the end of the memory reserved above it (1M, or RAMTOP + 256K if RAMTOP is above 1M, never crossing a 2M, 4M, 8M or 16M boundary). The addresses given to other cards are skipped. If there is none (e.g. RAMTOP of 2048K or 4096K), QSound is disabled, with a warning.
 - `C000`: the ROM port. The QSound has preference: `ROMPORT`, `MOUSE = QIMSI` and `MOUSE = ICE` are ignored, with a warning.
+- `10000` or `14000`: the place of `IOROM1` or `IOROM2`, that is ignored, with a warning. Only Minerva looks for ROMs there; with other ROMs there is a warning, as the QSound will not start.
 - Any other one, from `40000` to `FFC000`. If RAMTOP is above it, the RAM ends there. It can not be the one of `QUBIDEROM`.
 
 ```
@@ -301,11 +302,18 @@ QUBIDEROM = qubide.rom,$C0000
 QSROM = qsound.rom,$C4000
 ```
 
+When several options want the same addresses, the order of preference is:
+
+1. The Trump Card (`TRUMPROM`), that can not be moved: $10000-$17FFF, $1C000-$1FFFF and, until its ROM starts, $C0000-$C7FFF. A card with one of those addresses is disabled, with a warning, and `auto` skips them, so the first card goes at $C8000.
+2. The expansion cards, `QSROM` and `QUBIDEROM`. Two of them can not have the same address: it is an error.
+3. `ROMPORT`, `IOROM1` and `IOROM2`, ignored with a warning if there is a card in their place.
+
 `QUBIDEROM`
 Fits a QubIDE hard disk interface with this ROM, found in the ROMDIR directory. An address can follow the name: `QUBIDEROM = file[,address]`. The card takes 16K: its ROM and, at $3F00 from the start, the registers of the disks (see `qubide` in `DEVICE`). The address is hexadecimal (`C0000`, `$C0000` or `0xC0000`) and multiple of $4000:
 
 - `auto`, or no address: the first free 16K block above the RAM (not below $C0000), after QSound if it is fitted, as `QSROM` does. There must be room between RAMTOP and the end of the memory reserved above it, so RAMTOP can not be 1024, 2048 or 4096; e.g. with 4064 there are 32K for QSound and the QubIDE. If there is none the card is disabled, with a warning.
 - `C000`: the ROM port. The QubIDE has preference: `ROMPORT`, `MOUSE = QIMSI` and `MOUSE = ICE` are ignored, with a warning.
+- `10000` or `14000`: the place of `IOROM1` or `IOROM2`, that is ignored, with a warning. Only Minerva looks for ROMs there; with other ROMs there is a warning, as the QubIDE will not start.
 - Any other one, from `40000` to `FFC000`. If RAMTOP is above it, the RAM ends there: with `RAMTOP = 1024` and the card at `C0000` there are 640K of RAM instead of 896K.
 
 With JS and similar ROMs (not Minerva) the disks of the QubIDE only work if RAMTOP is a multiple of 64 up to 384, or of 32 above it: these ROMs do not align the free memory with other values, that a real QL with JS never has. sQLux prints a warning and does not change RAMTOP.
