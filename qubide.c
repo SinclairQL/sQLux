@@ -85,8 +85,6 @@ struct pair {
 	uint8_t data_hi; /* even byte of the word that is being written */
 };
 
-int qubide_mapped = 0;
-uint32_t qubide_base = 0;
 
 static struct pair pairs[QUBIDE_PAIRS];
 static char *images[QUBIDE_DISKS];
@@ -206,7 +204,7 @@ int qubide_has_images(void)
 	return 0;
 }
 
-int qubide_init(uint32_t base)
+int qubide_init(void)
 {
 	int i;
 
@@ -224,8 +222,6 @@ int qubide_init(uint32_t base)
 				"SQLUX WARNING: IDE%d is a slave without its master IDE%d, the ROM will not find it\n",
 				i + 1, i);
 	}
-	qubide_base = base;
-	qubide_mapped = 1;
 	if (qubide_has_images() && !images[0])
 		fprintf(stderr, "SQLUX WARNING: the QubIDE needs IDE1\n");
 	qubide_reset();

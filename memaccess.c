@@ -13,7 +13,7 @@
 #include "qimi.h"
 #include "ice.h"
 #include "thor.h"
-#include "qubide.h"
+#include "expcard.h"
 #include "zx8301.h"
 
 /* A word or long access to an odd address raises an address error, as on the
@@ -66,11 +66,8 @@ static int is_hw(uint32_t addr)
 	return 0;
 }
 
-// QSound is only mapped when its ROM is loaded (QSROM) and the RAM does not
-// reach its address space (see emulator_init.c)
-int qsound_mapped = 0;
-// Base of the 16K QSound block: 8K of ROM followed by the I/O registers
-uint32_t qsound_base = 0x000C0000;
+// Expansion cards with registers (QSROM, QUBIDEROM), see emulator_init.c
+const struct expcard *expcard_block[CARD_BLOCKS];
 
 // End of the memory area reserved for the emulated QL, see mem_limit_for()
 uint32_t mem_limit = 0x00100000;
@@ -92,14 +89,6 @@ uint32_t mem_limit_for(uint32_t rtop)
 
 	uint32_t limit = rtop + 0x00040000;
 	return limit > boundary ? boundary : limit;
-}
-
-// Check if address is a QSound register ($2000 / $3000 from the base)
-static inline int is_qsound(uint32_t addr)
-{
-	uint32_t o = addr - qsound_base;
-	return qsound_mapped && o < 0x4000 &&
-	       ((o & 0xF000) == 0x2000 || (o & 0xF000) == 0x3000);
 }
 
 // QLIONT AY registers ($800028 data, $80002A control), only with QLIONT_AY = 1
@@ -136,13 +125,9 @@ rw8 ReadByte(aw32 addr)
 		return qimsi_read_byte(addr);
 	}
 
-	if (qubide_is_reg(addr)) {
-		return (rw8)qubide_read_byte(addr);
-	}
-
-	// QSound register read hook
-	if (is_qsound(addr)) {
-		return qsound_read_byte(addr - qsound_base);
+	const struct expcard *card = expcard_io(addr);
+	if (card) {
+		return (rw8)card->read(addr & (CARD_SIZE - 1));
 	}
 
 	if (is_qliont_ay(addr)) {
@@ -190,16 +175,12 @@ rw16 ReadWord(aw32 addr)
 		       qimsi_read_byte(addr + 1);
 	}
 
-	if (qubide_is_reg(addr)) {
-		rw16 hi = (rw16)qubide_read_byte(addr) << 8;
+	const struct expcard *card = expcard_io(addr);
+	if (card) {
+		uint32_t o = addr & (CARD_SIZE - 1);
+		rw16 hi = (rw16)card->read(o) << 8;
 
-		return hi | qubide_read_byte(addr + 1);
-	}
-
-	// QSound register read hook
-	if (is_qsound(addr)) {
-		return ((rw16)qsound_read_byte(addr - qsound_base) << 8) |
-		       qsound_read_byte(addr - qsound_base + 1);
+		return hi | card->read(o + 1);
 	}
 
 	if (is_qliont_ay(addr)) {
@@ -246,13 +227,13 @@ rw32 ReadLong(aw32 addr)
 		       (uint16_t)ReadWord(addr + 2);
 	}
 
-	if (qubide_is_reg(addr) || qubide_is_reg(addr + 2)) {
+	if (expcard_io(addr) || expcard_io(addr + 2)) {
 		rw32 hi = (rw32)ReadWord(addr) << 16;
 
 		return hi | (uint16_t)ReadWord(addr + 2);
 	}
 
-	if (is_qsound(addr) || is_qliont_ay(addr)) {
+	if (is_qliont_ay(addr)) {
 		return ((rw32)ReadWord(addr) << 16) |
 		       (uint16_t)ReadWord(addr + 2);
 	}
@@ -287,13 +268,9 @@ void WriteByte(aw32 addr, aw8 d)
 		return;
 	}
 
-	if (qubide_is_reg(addr)) {
-		qubide_write_byte(addr, (uint8_t)d);
-		return;
-	}
-
-	if (is_qsound(addr)) {
-		qsound_write_byte(addr - qsound_base, d);
+	const struct expcard *card = expcard_io(addr);
+	if (card) {
+		card->write(addr & (CARD_SIZE - 1), (uint8_t)d);
 		return;
 	}
 
@@ -338,15 +315,12 @@ void WriteWord(aw32 addr, aw16 d)
 		return;
 	}
 
-	if (qubide_is_reg(addr)) {
-		qubide_write_byte(addr, (uint8_t)(d >> 8));
-		qubide_write_byte(addr + 1, (uint8_t)d);
-		return;
-	}
+	const struct expcard *card = expcard_io(addr);
+	if (card) {
+		uint32_t o = addr & (CARD_SIZE - 1);
 
-	if (is_qsound(addr)) {
-		qsound_write_byte(addr - qsound_base, (uint8_t)(d >> 8));
-		qsound_write_byte(addr - qsound_base + 1, (uint8_t)d);
+		card->write(o, (uint8_t)(d >> 8));
+		card->write(o + 1, (uint8_t)d);
 		return;
 	}
 
@@ -387,13 +361,13 @@ void WriteLong(aw32 addr, aw32 d)
 		return;
 	}
 
-	if (qubide_is_reg(addr) || qubide_is_reg(addr + 2)) {
+	if (expcard_io(addr) || expcard_io(addr + 2)) {
 		WriteWord(addr, (uint16_t)(d >> 16));
 		WriteWord(addr + 2, (uint16_t)d);
 		return;
 	}
 
-	if (is_qsound(addr) || is_qliont_ay(addr)) {
+	if (is_qliont_ay(addr)) {
 		WriteWord(addr, (uint16_t)(d >> 16));
 		WriteWord(addr + 2, (uint16_t)d);
 		return;
