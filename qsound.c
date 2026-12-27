@@ -62,6 +62,14 @@ static const int16_t ayemu_dac_table[32] = {
 
 extern char *emulatorOptionString(const char *name);
 
+// The chip is on the bus, with or without sound: its registers can be written
+// and read. qsound_init() comes later, and only if there is an audio device
+int qsound_fit(void) {
+    qs.enabled = 1;
+    qsound_reset();
+    return 0;
+}
+
 void qsound_init(int clock_hz, int sample_rate, int stereo_mode) {
     memset(&qs, 0, sizeof(qs));
     qs.enabled = 1;
@@ -97,20 +105,23 @@ void qsound_reset(void) {
     qs.env_holding = 0;
 }
 
+// TODO: next three funcions are unused, confirm and delete. (also from qsound.h)
+/*
 void qsound_set_enabled(int enabled) { qs.enabled = enabled; }
 int  qsound_is_enabled(void)         { return qs.enabled; }
 
 int qsound_is_read_active(uint32_t addr) {
     if (!qs.enabled) return 0;
     uint32_t a = addr & 0xFFFF;
-    if ((a & 0xF000) == 0x3000 && a != 0x3000) {
+    if ((a & 0xF000) == QSOUND_DIRECT_PSG_OFFSET && a != QSOUND_DIRECT_PSG_OFFSET) {
         return 1;
     }
-    if ((a & 0xF000) == 0x2000 && (a == 0x2000 || a == 0x2001)) {
+    if ((a & 0xF000) == QSOUND_REG_OFFSET && (a == QSOUND_REG_OFFSET || a == QSOUND_REG_OFFSET+1)) {
         return (qs.port_b & 0x01);
     }
     return 0;
 }
+*/
 
 static void ayemu_step_envelope(void) {
     if (qs.env_holding) return;
@@ -168,8 +179,8 @@ void qsound_write_byte(uint32_t addr, uint8_t val) {
     uint32_t a = addr & 0xFFFF;
 
     // --- DIRECT ACCESS (0xC3000 = Register Index, 0xC3001..0xC3003 = Data) ---
-    if ((a & 0xF000) == 0x3000) {
-        if (a == 0x3000) {
+    if ((a & 0xF000) == QSOUND_DIRECT_PSG_OFFSET) {
+        if (a == QSOUND_DIRECT_PSG_OFFSET) {
             qs.ay_addr = val & 0x0F;
         } else {
             ayemu_write_reg(qs.ay_addr, val);
@@ -178,8 +189,8 @@ void qsound_write_byte(uint32_t addr, uint8_t val) {
     }
 
     // --- MC6821 PIA ACCESS (0xC2000/1 = Data, 0xC2002/3 = BDIR/BC1 Control) ---
-    if ((a & 0xF000) == 0x2000) {
-        if (a == 0x2000 || a == 0x2001) {
+    if ((a & 0xF000) == QSOUND_REG_OFFSET) {
+        if (a == QSOUND_REG_OFFSET || a == QSOUND_REG_OFFSET+1) {
             qs.port_a = val;
         } else {
             qs.port_b = val;
@@ -202,12 +213,12 @@ uint8_t qsound_read_byte(uint32_t addr)
     // Hardware I/O ports (offsets $2000 and $3000 from the QSound base).
     // The expansion ROM is plain memory and is not handled here.
     uint32_t a = addr & 0xFFFF;
-    if ((a & 0xF000) == 0x3000) {
-        if (a != 0x3000) {
+    if ((a & 0xF000) == QSOUND_DIRECT_PSG_OFFSET) {
+        if (a != QSOUND_DIRECT_PSG_OFFSET) {
             return (qs.ay_addr < 14) ? qs.regs[qs.ay_addr] : 0xFF;
         }
-    } else if ((a & 0xF000) == 0x2000) {
-        if (a == 0x2000 || a == 0x2001) {
+    } else if ((a & 0xF000) == QSOUND_REG_OFFSET) {
+        if (a == QSOUND_REG_OFFSET || a == QSOUND_REG_OFFSET+1) {
             if (qs.port_b & 0x01) {
                 return (qs.ay_addr < 14) ? qs.regs[qs.ay_addr] : 0xFF;
             }

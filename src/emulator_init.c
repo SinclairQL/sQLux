@@ -135,10 +135,11 @@ static struct expcard cards[CARDS] = {
 	[CARD_QSOUND] = {
 		.name = "QSound",
 		.option = "qsrom",
-		.io_offset = 0x2000,
-		.io_size = 0x2000,
+		.io_offset = QSOUND_REG_OFFSET,
+		.io_size = QSOUND_REG_SIZE,
 		.read = qsound_read_byte,
 		.write = qsound_write_byte,
+		.init = qsound_fit,
 		.reset = qsound_reset,
 	},
 	[CARD_QUBIDE] = {
@@ -708,6 +709,7 @@ void emulatorInit()
 				QLIONT_AY_BASE, RTOP / 1024);
 		} else {
 			qliont_ay_mapped = 1;
+			qsound_fit();
 			printf("[QLIONT_AY] AY-3-8910 at $80002A (control) and $800028 (data)\n");
 		}
 	}
