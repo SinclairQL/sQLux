@@ -15,7 +15,7 @@
  *    so after the reset the first look at the ROM port pages the ROM in at
  *    $C0000 and the first access to the real position pages it out (and
  *    locks it, until the next reset).
- *  - a WD1772 at $1C000 (A0/A1 select status/command, track, sector and
+ *  - a WD1770 at $1C000 (A0/A1 select status/command, track, sector and
  *    data; the 8K are decoded, so the registers repeat). INTRQ and DRQ are
  *    not wired: the ROM polls the status register.
  *  - the drive control latches (two 74F175) at $1E000, write only:
@@ -51,6 +51,11 @@
 #include "memaccess.h"
 #include "trump.h"
 #include "zx8301.h"
+
+/* The floppy controller of the card: 1770 or 1772. They only differ in the
+ * step rates of the bits 10 and 11 (20 and 30 ms, or 2 and 3 ms) and in the
+ * head settling (30 ms, or 15 ms) */
+#define TRUMP_FDC 1770
 
 extern uint64_t ql_cycles; /* iexl_general.c */
 
@@ -358,7 +363,7 @@ static int tr00(void)
 }
 
 /* ------------------------------------------------------------------ */
-/* the WD1772                                                          */
+/* the WD1770                                                          */
 
 enum {
 	PH_IDLE,
@@ -403,7 +408,16 @@ static struct {
 	int wt_cyl, wt_side;
 } f;
 
-static const int step_us[4] = { 6000, 12000, 2000, 3000 }; /* WD1772 */
+/* the step rates of the bits r1 r0 and the head settling, in us */
+#if TRUMP_FDC == 1770
+static const int step_us[4] = { 6000, 12000, 20000, 30000 };
+#define SETTLE_US 30000
+#elif TRUMP_FDC == 1772
+static const int step_us[4] = { 6000, 12000, 2000, 3000 };
+#define SETTLE_US 15000
+#else
+#error "TRUMP_FDC must be 1770 or 1772"
+#endif
 
 static void fdc_run(uint64_t now);
 
@@ -528,7 +542,7 @@ static void t1_end(void)
 {
 	if (f.vflag) {
 		f.phase = PH_VERIFY;
-		f.t_ev = f.t_cur + T_US(15000);
+		f.t_ev = f.t_cur + T_US(SETTLE_US);
 	} else {
 		end_at(f.t_cur);
 	}
@@ -862,7 +876,7 @@ static void fdc_run(uint64_t now)
 			}
 			if (f.eflag && f.cmd >= 0x80) {
 				f.phase = PH_DELAY;
-				f.t_ev = f.t_cur + T_US(15000);
+				f.t_ev = f.t_cur + T_US(SETTLE_US);
 				break;
 			}
 			start_op();
@@ -1207,6 +1221,6 @@ void trump_attach(int unit, const char *path)
 		}
 	}
 	probe(d);
-	printf(">>> [TRUMPROM] FLP%d = %s%s\n", unit, path,
+	printf("[TRUMPROM] FLP%d = %s%s\n", unit, path,
 	       d->disk ? "" : " (no usable disk)");
 }

@@ -9,7 +9,7 @@
 #define TRUMP_ROM_SIZE   0x8000
 #define TRUMP_ROM_BASE   0x10000 /* always */
 #define TRUMP_WIN_BASE   0xC0000 /* while the paging latch P13 is 0 */
-#define TRUMP_IO_BASE    0x1C000 /* WD1772 ($1C000-$1DFFF), control ($1E000-$1FFFF) */
+#define TRUMP_IO_BASE    0x1C000 /* WD1770 ($1C000-$1DFFF), control ($1E000-$1FFFF) */
 #define TRUMP_IO_END     0x20000
 
 extern int trump_mapped;
@@ -20,7 +20,7 @@ void trump_init(void);
 void trump_attach(int unit, const char *path);
 /* The reset line: latches, FDC and drive control */
 void trump_reset(void);
-/* The frame interrupt (50 Hz): the motor timeout of the WD1772 */
+/* The frame interrupt (50 Hz): the motor timeout of the WD1770 */
 void trump_frame(void);
 
 /* Any bus cycle to an address that may concern the card (see trump_hit) */
