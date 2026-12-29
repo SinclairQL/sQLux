@@ -151,6 +151,7 @@ static struct expcard cards[CARDS] = {
 		.write = qubide_write_byte,
 		.init = qubideInit,
 		.reset = qubide_reset,
+		.boots = 1,
 	},
 };
 
@@ -316,6 +317,65 @@ static int blockIsFree(uint32_t base)
 	return !blockUser(base);
 }
 
+/* The ROMs of the disk interfaces make the QL boot from their drives, that
+ * expects mdv1_boot:
+ *  - Trump Card: its drives are called MDV until the first access to one
+ *  - QubIDE, QubATA: when the ROM opens BOOT, just before mdv1_boot, WIN is
+ *    renamed to MDV until the first file is opened there
+ *  - QUBSD: when the ROM opens BOOT it gives win1_boot instead
+ * If BOOT_DEVICE has changed mdv1_, the first ones would never get their name
+ * back, and the last one would ignore it. So these ROMs are patched in memory
+ * to leave the names alone, but only if the SYSROM was patched: otherwise
+ * nobody would answer to mdv1_boot. As there, all the pattern has to be in
+ * the ROM exactly once. */
+static const struct {
+	const char *find;
+	int len, at; /* the four bytes of put go at find + at */
+	const char *put;
+} boot_patches[] = {
+	/* Trump Card V2.17 to V2.19: name in use and real name */
+	{ "\0\3MDV0\0\3FLP0", 12, 2, "FLP0" },
+	/* Trump Card V2.00: move.w #3,(a3)+; move.l #'MDV0',(a3)+ */
+	{ "\x36\xFC\0\3\x26\xFC"
+	  "MDV0",
+	  10, 6, "FLP0" },
+	/* QubIDE, QubATA: move.l #'MDV'<<8,$26(a1) */
+	{ "\x23\x7C"
+	  "MDV\0\0\x26",
+	  8, 2, "WIN0" },
+	/* QUBSD: andi.l #$dfdfdfdf,d1; cmpi.l #'BOOT',d1; bne */
+	{ "\x02\x81\xDF\xDF\xDF\xDF\x0C\x81"
+	  "BOOT\x66",
+	  13, 8, "\0\0\0\0" },
+};
+
+static void bootPatchCard(const char *name, uint32_t base, uint32_t size)
+{
+	uint8_t *m = (uint8_t *)memBase + base, *at = NULL;
+	const char *put = NULL;
+	int n = 0;
+
+	if (!bootDevicePatched)
+		return;
+	for (size_t i = 0; i < sizeof(boot_patches) / sizeof(boot_patches[0]);
+	     i++) {
+		for (uint32_t a = 0; a + boot_patches[i].len <= size; a += 2) {
+			if (memcmp(m + a, boot_patches[i].find,
+				   boot_patches[i].len))
+				continue;
+			at = m + a + boot_patches[i].at;
+			put = boot_patches[i].put;
+			n++;
+		}
+	}
+	if (n == 1)
+		memcpy(at, put, 4);
+	else
+		fprintf(stderr,
+			"SQLUX WARNING: unknown ROM of the %s, with BOOT_DEVICE its drives may be left with the name MDV\n",
+			name);
+}
+
 /* Fits the cards, each one at its address or, with auto, in the first free
  * 16K block above the RAM (not below $0C0000) up to mem_limit. If there is
  * none the card is disabled. */
@@ -351,6 +411,8 @@ static void cardsFit(const char *romDir)
 				c->rom);
 			exit(1);
 		}
+		if (c->boots)
+			bootPatchCard(c->name, base, CARD_SIZE);
 		if (c->init && c->init())
 			exit(1);
 		c->base = base;
@@ -687,6 +749,15 @@ void emulatorInit()
 		memcpy(rom_image, memBase, ROM_IMAGE_SIZE);
 
 	LoadMainRom(); /* patch QDOS ROM*/
+	if (trump_mapped) {
+		bootPatchCard("Trump Card", TRUMP_ROM_BASE, TRUMP_ROM_SIZE);
+		trump_rom_changed();
+		/* already patched for emulatorReset() */
+		if (rom_image)
+			memcpy(rom_image + TRUMP_ROM_BASE,
+			       (char *)memBase + TRUMP_ROM_BASE,
+			       TRUMP_ROM_SIZE);
+	}
 
 	/* Minerva cannot handle more than 16M of memory... */
 	if (isMinerva && RTOP > 16384 * 1024)

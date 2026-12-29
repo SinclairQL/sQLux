@@ -177,37 +177,56 @@ int testMinervaVersion(char *ver)
 	return 0;
 }
 
-static uint32_t bootpatchaddr[] = { 0x842A, /* Minerva 1.89 */
-				    0x84CA, /* Minerva 1.97 */
-				    0x83CA, /* Minerva 1.98 & io-fix */
-				    0x83CC, /* Minerva 1.98a1 */
-				    0x8440, /* Minerva 1.98j1/2 */
-				    0x83C0, /* Minerva 1.98j3/4 */
-				    0x4BE6, /* JS */
-				    0 };
-
-static void PatchBootDev()
+/* The names that the ROM opens to boot, one after the other as QDOS strings:
+ * "BOOT" and "MDV1_BOOT" (in lower case in Minerva). All of it is compared,
+ * lengths included, so that no other text of the ROM is taken for it */
+static bool isBootNames(const uint8_t *p)
 {
-	int i = 0;
+	return !memcmp(p, "\0\4", 2) &&
+	       !strncasecmp((const char *)p + 2, "BOOT", 4) &&
+	       !memcmp(p + 6, "\0\11", 2) &&
+	       (!strncasecmp((const char *)p + 8, "MDV1", 4) ||
+		!strncasecmp((const char *)p + 8, "WIN1", 4)) &&
+	       !strncasecmp((const char *)p + 12, "_BOOT", 5);
+}
+
+#define SYSROM_SIZE 0xC000 /* as QL_ROM_SIZE */
+
+bool bootDevicePatched = false;
+
+/* Changes the device that the ROM boots from. Nothing is touched if it is
+ * that one already, or if its name is not in the ROM exactly once. */
+static void PatchBootDev(void)
+{
 	const char *boot_dev = emulatorOptionString("boot_device");
+	uint8_t *m = (uint8_t *)memBase;
+	uint32_t a, at = 0;
+	int n = 0;
 
-	/* patch the boot device in ROM */
-	while (bootpatchaddr[i]) {
-		if (!strncasecmp((void *)memBase + bootpatchaddr[i], "mdv1",
-				 4) ||
-		    !strncasecmp((void *)memBase + bootpatchaddr[i], "win1",
-				 4)) {
-			if (strlen(boot_dev)) {
-				if (V2)
-					printf("Patching Boot Device %s at 0x%x\n",
-					       boot_dev, bootpatchaddr[i]);
-
-				strncpy((void *)memBase + bootpatchaddr[i],
-					boot_dev, 4);
-			}
+	bootDevicePatched = false;
+	if (!strlen(boot_dev))
+		return;
+	for (a = 0; a + 17 <= SYSROM_SIZE; a += 2) {
+		if (isBootNames(m + a)) {
+			at = a + 8;
+			n++;
 		}
-		i++;
 	}
+	if (n == 1 && !strncasecmp((char *)m + at, boot_dev, 4))
+		return;
+	if (n != 1 || strlen(boot_dev) < 4) {
+		if (strncasecmp(boot_dev, "mdv1", 4))
+			fprintf(stderr,
+				"SQLUX WARNING: BOOT_DEVICE = %s ignored, %s\n",
+				boot_dev,
+				n != 1 ? "mdv1_boot not found in this SYSROM" :
+					 "it must have 4 characters");
+		return;
+	}
+	if (V2)
+		printf("Patching Boot Device %s at 0x%x\n", boot_dev, at);
+	memcpy(m + at, boot_dev, 4);
+	bootDevicePatched = strncasecmp(boot_dev, "mdv1", 4) != 0;
 }
 
 int LoadMainRom(void) /* load and modify QL ROM */
