@@ -22,10 +22,15 @@
  *       D0 = DS1  D1 = DS0  D2 = motor on  D3 = head (1 = side 1)
  *       D4 = DS3  D5 = DS2
  *    The drive units of the ROM are 1 = DS0, 2 = DS1, 3 = DS3 (4 = DS2 is
- *    not fitted). Without the 74LS138 add-on the TR00 test of the ROM fails,
- *    and it uses the lines directly.
+ *    not fitted).
+ *  - the four drives add-on, a 74LS138 that decodes D0 and D1 while the motor
+ *    is on. It is fitted only if there is a FLP4. The ROM looks for it when it
+ *    starts: with the latches at 0 (motor off, no drive selected) it gives a
+ *    Step-In and tests TR00. If it is active the add-on is there, and the
+ *    units 1-4 are selected with D1 D0 = 00, 10, 01 and 11; if not, it uses
+ *    the lines directly, as above.
  *
- * The drives take the image of a DEVICE = FLPn,file,qdos-native (n = 1-3).
+ * The drives take the image of a DEVICE = FLPn,file,qdos-native (n = 1-4).
  * It is the same raw image of the host driver: cylinder after cylinder, the
  * 9 sectors of side 0 and then the 9 of side 1 (512 bytes each, sector
  * numbers 1-9 on both sides).
@@ -158,8 +163,8 @@ typedef struct {
 	long size;
 } drive_t;
 
-static drive_t drv[3];
-static int warned_hd[3];
+static drive_t drv[TRUMP_DRIVES];
+static int warned_hd[TRUMP_DRIVES];
 
 static int be16(const uint8_t *p)
 {
@@ -324,8 +329,20 @@ static int sec_write(drive_t *d, int cyl, int side, int sec, const uint8_t *buf)
 
 static uint8_t ctl = 0;
 
+/* the 74LS138 add-on is fitted with the fourth drive */
+static int addon(void)
+{
+	return drv[3].defined;
+}
+
 static drive_t *seld(void)
 {
+	if (addon()) {
+		/* the drive of every value of D1 D0 */
+		static const uint8_t unit[4] = { 0, 2, 1, 3 };
+
+		return (ctl & 4) ? &drv[unit[ctl & 3]] : NULL;
+	}
 	if (ctl & 0x02)
 		return &drv[0]; /* DS0 */
 	if (ctl & 0x01)
@@ -359,6 +376,10 @@ static int tr00(void)
 {
 	drive_t *d = seld_def();
 
+	/* with no drive selected the add-on holds the line active: that is how
+	 * the ROM knows that it is there */
+	if (addon() && !(ctl & 4))
+		return 1;
 	return d && d->cyl == 0;
 }
 
@@ -1202,7 +1223,7 @@ void trump_attach(int unit, const char *path)
 {
 	drive_t *d;
 
-	if (unit < 1 || unit > 3)
+	if (unit < 1 || unit > TRUMP_DRIVES)
 		return;
 	d = &drv[unit - 1];
 	free(d->path);

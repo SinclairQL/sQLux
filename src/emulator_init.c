@@ -467,7 +467,7 @@ int emulatorLoadRom(const char *romDir, const char *romName, uint32_t addr,
 	return ret;
 }
 
-/* The drives of the Trump Card are the FLP1-FLP3 devices that are disk
+/* The drives of the Trump Card are the FLP1-FLP4 devices that are disk
  * images (qdos-native). The host driver must not see them, nor the other
  * FLPn: the ROM of the card would answer for them (with a medium check). */
 static void trumpAttachDrives(void)
@@ -480,11 +480,11 @@ static void trumpAttachDrives(void)
 		for (k = 0; k < 8; k++) {
 			if (!qdevs[i].Present[k])
 				continue;
-			if (qdevs[i].Where[k] == 1 && k < 3)
+			if (qdevs[i].Where[k] == 1 && k < TRUMP_DRIVES)
 				trump_attach(k + 1, qdevs[i].mountPoints[k]);
 			else
 				fprintf(stderr,
-					"SQLUX WARNING: TRUMPROM ignores FLP%d (only FLP1-FLP3 with qdos-native are drives of the card)\n",
+					"SQLUX WARNING: TRUMPROM ignores FLP%d (only FLP1-FLP4 with qdos-native are drives of the card)\n",
 					k + 1);
 			qdevs[i].Present[k] = 0;
 		}

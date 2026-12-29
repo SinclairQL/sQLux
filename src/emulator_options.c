@@ -106,7 +106,7 @@ struct emuOpts emuOptions[] = {
 	  "1 = 1K of RAM at $000000 that sees every write; a write to $3FE flips a latch that pages it over the ROM for reading (cleared by reset)",
 	  EMU_OPT_INT, 0, NULL },
 	{ "trumprom", "",
-	  "Trump Card disk interface with this 32K ROM (tc219.rom): ROM at 0x10000 and, until the first access to it, at 0xC0000, WD1770 at 0x1C000 and drive control at 0x1E000. DEVICE = FLP1..FLP3 with qdos-native are its drives; any other FLPn is ignored",
+	  "Trump Card disk interface with this 32K ROM (tc219.rom): ROM at 0x10000 and, until the first access to it, at 0xC0000, WD1770 at 0x1C000 and drive control at 0x1E000. DEVICE = FLP1..FLP4 with qdos-native are its drives (FLP4 fits the four drives add-on); any other FLPn is ignored",
 	  EMU_OPT_CHAR, 0, NULL },
 	{ "mdv1", "", "MDV1 cartridge image file (.mdv)", EMU_OPT_CHAR, 0,
 	  NULL },
