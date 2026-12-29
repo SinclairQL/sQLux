@@ -6,6 +6,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 
 ## [Unreleased]
 ### Added
+- `BOOT_DEVICE` works with the MG and any other ROM that has `mdv1_boot`, not only with Minerva and JS, and there is a warning if it can not be used
+- `BOOT_DEVICE` with the Trump Card, QubIDE, QubATA and QUBSD: their ROMs are patched in memory, only if the system ROM was, to keep the names of their drives. `flp1_` or `win1_` were not found, as they were still called `MDV`, and QUBSD ignored the option
 - `QSROM = file[,address]`: the address of the QSound card can be given, or `auto` (default), as in `QUBIDEROM`, so the QubIDE can go before it. With `C000` it is in the ROM port, and `ROMPORT` and the QIMSI and ICE mice are ignored
 - `QSROM` and `QUBIDEROM` can also be at `10000` and `14000` (Minerva only), instead of `IOROM1` and `IOROM2`. The Trump Card has preference over them
 - `JSEXTRARAM` option: patches the QDOS ROMs (JS and similar), that only look for expansion ROMs up to $100000, to find `QSROM` and `QUBIDEROM` above it when RAMTOP is over 1M

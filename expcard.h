@@ -27,6 +27,7 @@ struct expcard {
 	void (*write)(uint32_t offset, uint8_t d);
 	int (*init)(void); /* once, 0 = ok; can be NULL */
 	void (*reset)(void); /* the reset line; can be NULL */
+	int boots; /* its ROM takes over the boot, see bootPatchCard() */
 
 	sds rom; /* NULL = the card is not fitted */
 	uint32_t at; /* the address of the option, 0 = auto */

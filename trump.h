@@ -17,6 +17,8 @@ extern int trump_mapped;
 
 /* The ROM has been loaded in memBase at $10000 */
 void trump_init(void);
+/* The ROM at $10000 has been patched, before the QL starts */
+void trump_rom_changed(void);
 /* Image of the disk in drive unit (1-4). Unit 4 fits the four drives
  * add-on, so all of them have to be attached before the ROM starts */
 void trump_attach(int unit, const char *path);

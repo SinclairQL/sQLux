@@ -1209,9 +1209,14 @@ void trump_reset(void)
 	fdc_reset();
 }
 
-void trump_init(void)
+void trump_rom_changed(void)
 {
 	memcpy(rom, mem() + TRUMP_ROM_BASE, TRUMP_ROM_SIZE);
+}
+
+void trump_init(void)
+{
+	trump_rom_changed();
 	p13 = 1;
 	p16 = 1;
 	ctl = 0;
