@@ -11,6 +11,7 @@
 #define INLINE
 
 #include <string.h>
+#include <SDL3/SDL.h>
 #include "QL68000.h"
 #include "sqlux_bdi.h"
 #include "dummies.h"
@@ -398,9 +399,31 @@ void WriteInt(uint8_t d)
 	thor_int_acked();
 }
 
+/* Bit 5 of $18021: the lowest bit of the clock of the ZX8302, that counts
+ * 1/65536 s (both edges of its 32768 Hz crystal). Programs use it to measure
+ * short times whatever the CPU. It follows the emulated time, or the clock of
+ * the host at unlimited speed, where the cycles say nothing about time. */
+static uint8_t rtc_bit(void)
+{
+	uint64_t now, second;
+
+	if (uqlxSpeed) {
+		/* a frame at SPEED = 1 is zx8301_frame_cycles() at 7.5 MHz */
+		now = ql_cycles;
+		second = zx8301_frame_budget(uqlxSpeed) * 7500000u /
+			 zx8301_frame_cycles();
+	} else {
+		now = SDL_GetTicksNS();
+		second = SDL_NS_PER_SECOND;
+	}
+	if (!second)
+		return 0;
+	return (now % second * 65536u / second) & 1 ? 0x20 : 0;
+}
+
 uint8_t IntRead(void)
 {
-	return theInt;
+	return theInt | rtc_bit();
 }
 
 static int ipc_wait = 1;
