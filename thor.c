@@ -26,6 +26,7 @@
  * PA5 middle).
  */
 
+#include <SDL3/SDL.h>
 #include "thor.h"
 #include "QL68000.h"
 
@@ -173,8 +174,26 @@ void thor_write_byte(uint32_t addr, uint8_t d)
 	}
 }
 
+static SDL_AtomicInt host_x, host_y; /* from the window, not taken yet */
+
+/* Called from the thread of the window, so it only takes note: theInt, the
+ * interrupt level and the registers belong to the thread of the CPU, which
+ * takes the movement in thor_poll(). Changing them from here could leave a
+ * pending interrupt with level 0, and then no other one was ever requested. */
 void thor_move(int mx, int my)
 {
+	SDL_AddAtomicInt(&host_x, mx);
+	SDL_AddAtomicInt(&host_y, my);
+}
+
+/* Every frame, from the thread of the CPU */
+void thor_poll(void)
+{
+	int mx = SDL_SetAtomicInt(&host_x, 0);
+	int my = SDL_SetAtomicInt(&host_y, 0);
+
+	if (!thor_mapped || (!mx && !my))
+		return;
 	p.dx = clampi(p.dx + mx, -MAX_PENDING, MAX_PENDING);
 	p.dy = clampi(p.dy + my, -MAX_PENDING, MAX_PENDING);
 	pump();

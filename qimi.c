@@ -20,6 +20,7 @@
  * step per axis for each acknowledge.
  */
 
+#include <SDL3/SDL.h>
 #include "qimi.h"
 #include "QL68000.h"
 
@@ -40,6 +41,7 @@ static int dx, dy; /* host motion not delivered yet, +y down */
 static int buttons;
 static int enabled;
 static uint8_t status; /* value of $1BFBC */
+static SDL_AtomicInt host_x, host_y; /* from the window, not taken yet */
 
 static int clampi(int v, int lo, int hi)
 {
@@ -131,8 +133,24 @@ void qimi_write_byte(uint32_t addr, uint8_t d)
 		acknowledge();
 }
 
+/* Called from the thread of the window, so it only takes note: theInt, the
+ * interrupt level and the registers belong to the thread of the CPU, which
+ * takes the movement in qimi_poll(). Changing them from here could leave a
+ * pending interrupt with level 0, and then no other one was ever requested. */
 void qimi_move(int mx, int my)
 {
+	SDL_AddAtomicInt(&host_x, mx);
+	SDL_AddAtomicInt(&host_y, my);
+}
+
+/* Every frame, from the thread of the CPU */
+void qimi_poll(void)
+{
+	int mx = SDL_SetAtomicInt(&host_x, 0);
+	int my = SDL_SetAtomicInt(&host_y, 0);
+
+	if (!qimi_mapped || (!mx && !my))
+		return;
 	/* the direction is sampled at every edge, even with a step pending */
 	if (mx && (status & MOV_X_STEP)) {
 		if (mx > 0)

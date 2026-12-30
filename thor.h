@@ -15,7 +15,8 @@ void    thor_init(void);
 int     thor_is_reg(uint32_t addr);
 uint8_t thor_read_byte(uint32_t addr);
 void    thor_write_byte(uint32_t addr, uint8_t d);
-void    thor_move(int dx, int dy);
+void    thor_move(int dx, int dy); /* from any thread */
+void    thor_poll(void);           /* thread of the CPU, every frame */
 void    thor_buttons(int mask); /* bit 0 left, 1 right, 2 middle */
 void    thor_int_acked(void);   /* the ZX8302 interrupt was cleared */
 
