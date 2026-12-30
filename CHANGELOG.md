@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `ZX8301_CONTENTION`: the frame interrupt is taken after the running instruction only if it arrives before the last prefetch of that instruction; otherwise one more instruction runs first, as measured on a real QL
 
 ### Fixed
+- CPU: `STOP` with an interrupt already pending stopped the CPU inside the handler of that interrupt, with the mask raised, and nothing could wake it up
 - QXL.WIN: a file created in a directory that already existed (made by a real QL) was put in the root, and was not found afterwards when it came after the directory in the root
 - With TK2, `DELETE` of a file that does not exist hung the emulator: TK2 reads A2 after the failed trap and the OS left there the pointer to the device driver, whose first word is never zero. A2 now comes back pointing at a zero word
 - Host directories (`DEVICE` without `qdos-fs`): `DELETE` removes empty directories and reports a directory with files in it as in use instead of ignoring the error

@@ -230,7 +230,13 @@ void stop(void)
 {
 	if (supervisor) {
 		uw16 new_sr = RW(pc++);
+		uw16 *next = pc;
 		PutSR(new_sr);
+		/* An interrupt that was already pending is taken in PutSR(): the
+		 * CPU is now at its handler and must not stop there, with the
+		 * mask raised, because nothing could wake it up */
+		if (pc != next)
+			return;
 		if (exception == 0) /* to avoid mess with interrupts */
 		{
 			if (supervisor) {
