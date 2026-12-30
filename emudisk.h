@@ -24,6 +24,7 @@ typedef struct
     struct HF_FCB *fcbList[8];
     const char *mountPoints[8];
     int clean[8];
+    int bootAlias[8]; /* synthetic MDV1 boot-device alias */
     struct FLP_FCB *flpp[8];
     int ref;
 } EMUDEV_t;

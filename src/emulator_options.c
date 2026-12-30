@@ -368,6 +368,8 @@ static int iniHandler(void *user, const char *section, const char *name,
 	return 1;
 }
 
+static void install_boot_device_alias(void);
+
 int emulatorOptionParse(int argc, char **argv)
 {
 	int i;
@@ -464,6 +466,7 @@ int emulatorOptionParse(int argc, char **argv)
 		fprintf(stderr, "Can't load '%s'\n", configFile);
 		return 1;
 	}
+	install_boot_device_alias();
 
 	return 0;
 }
@@ -492,6 +495,58 @@ char *emulatorOptionString(const char *name)
 	}
 
 	return "";
+}
+
+static void install_boot_device_alias(void)
+{
+	const char *bootDevice = emulatorOptionString("boot_device");
+	size_t nameLen = strlen(bootDevice);
+	int targetDrive;
+	int target = -1;
+	int alias = -1;
+	int freeEntry = -1;
+	int i;
+
+	if (nameLen != 4)
+		return;
+	targetDrive = bootDevice[3] - '0';
+	if (targetDrive < 1 || targetDrive > 8)
+		return;
+
+	for (i = 0; i < MAXDEV; i++) {
+		if (!qdevs[i].qname) {
+			if (freeEntry == -1)
+				freeEntry = i;
+			continue;
+		}
+		if (strcasecmp(qdevs[i].qname, "MDV") == 0)
+			alias = i;
+		if (strlen(qdevs[i].qname) == 3 &&
+		    strncasecmp(qdevs[i].qname, bootDevice, 3) == 0 &&
+		    qdevs[i].Present[targetDrive - 1] &&
+		    qdevs[i].mountPoints[targetDrive - 1])
+			target = i;
+	}
+
+	if (target == -1 ||
+	    (alias != -1 && qdevs[alias].Present[0]))
+		return;
+	if (alias == -1) {
+		if (freeEntry == -1) {
+			fprintf(stderr,
+				"Cannot install MDV1 boot alias: device table is full\n");
+			return;
+		}
+		alias = freeEntry;
+		qdevs[alias].qname = strdup("MDV");
+	}
+
+	qdevs[alias].mountPoints[0] =
+		strdup(qdevs[target].mountPoints[targetDrive - 1]);
+	qdevs[alias].Present[0] = 1;
+	qdevs[alias].Where[0] = qdevs[target].Where[targetDrive - 1];
+	qdevs[alias].clean[0] = qdevs[target].clean[targetDrive - 1];
+	qdevs[alias].bootAlias[0] = 1;
 }
 
 int emulatorOptionInt(const char *name)

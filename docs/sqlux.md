@@ -392,7 +392,7 @@ BDI1 = QL_BDI.bin
 ```
 
 `BOOT_DEVICE`
-changes the device the QDOS rom boots from, in rom the default is mdv1\_. Set this to any valid device from above, but it is limited to 4 characters.
+redirects the first read-only `MDV1_BOOT` open to this configured device, without changing the ROM. sQLux registers a temporary `MDV1` alias at startup so the ROM's default boot-device lookup reaches the open handler; the alias is removed after that first open and restored on emulator reset. Set this to a configured device from above (up to four characters).
 
 ```
 BOOT_DEVICE = FLP1

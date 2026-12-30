@@ -177,39 +177,6 @@ int testMinervaVersion(char *ver)
 	return 0;
 }
 
-static uint32_t bootpatchaddr[] = { 0x842A, /* Minerva 1.89 */
-				    0x84CA, /* Minerva 1.97 */
-				    0x83CA, /* Minerva 1.98 & io-fix */
-				    0x83CC, /* Minerva 1.98a1 */
-				    0x8440, /* Minerva 1.98j1/2 */
-				    0x83C0, /* Minerva 1.98j3/4 */
-				    0x4BE6, /* JS */
-				    0 };
-
-static void PatchBootDev()
-{
-	int i = 0;
-	const char *boot_dev = emulatorOptionString("boot_device");
-
-	/* patch the boot device in ROM */
-	while (bootpatchaddr[i]) {
-		if (!strncasecmp((void *)memBase + bootpatchaddr[i], "mdv1",
-				 4) ||
-		    !strncasecmp((void *)memBase + bootpatchaddr[i], "win1",
-				 4)) {
-			if (strlen(boot_dev)) {
-				if (V2)
-					printf("Patching Boot Device %s at 0x%x\n",
-					       boot_dev, bootpatchaddr[i]);
-
-				strncpy((void *)memBase + bootpatchaddr[i],
-					boot_dev, 4);
-			}
-		}
-		i++;
-	}
-}
-
 int LoadMainRom(void) /* load and modify QL ROM */
 {
 	short e;
@@ -289,7 +256,6 @@ int LoadMainRom(void) /* load and modify QL ROM */
 
 		p = InstallQemlRom();
 
-		PatchBootDev();
 	}
 	if (!p && !emulatorOptionInt("no_patch"))
 		printf("warning : could not complete ROM patch\n");

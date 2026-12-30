@@ -7,6 +7,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <strings.h>
 #include <fcntl.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -26,8 +27,11 @@
 #include "uxfile.h"
 #include "QDOS.h"
 #include "QSerial.h"
+#include "emulator_options.h"
 
 #define MDV_ID 0x28b07ae4
+
+static int boot_device_alias_pending = 1;
 
 extern void rts(void);
 
@@ -40,6 +44,35 @@ Str255 flpName[2];
 
 #define STATICDEVS 1
 #include "emudisk.h"
+
+static int resolve_boot_device(int *filesys, int *drive)
+{
+	const char *name = emulatorOptionString("boot_device");
+	size_t len = strlen(name);
+	int target_drive;
+	int i;
+
+	if (len != 4)
+		return 0;
+
+	target_drive = name[len - 1] - '0';
+	if (target_drive < 1 || target_drive > 8)
+		return 0;
+
+	for (i = 0; i < MAXDEV; i++) {
+		if (qdevs[i].qname &&
+		    strlen(qdevs[i].qname) == len - 1 &&
+		    strncasecmp(qdevs[i].qname, name, len - 1) == 0 &&
+		    qdevs[i].Present[target_drive - 1]) {
+			*filesys = i;
+			*drive = target_drive;
+			return 1;
+		}
+	}
+
+	return 0;
+}
+
 short mdvVol[2];
 long mdvDir[2];
 
@@ -389,6 +422,24 @@ uw32 mdv_doopen(struct mdvFile *f, int filesys, int drive, int key, uw32 pdb)
    	 * debug it -- adding a few more bizare statements a'la "1==1;"
    	 */
 
+	if (boot_device_alias_pending && drive == 1 &&
+	    (key == Q_IO_OLD || key == Q_IO_SHARE) &&
+	    qdevs[filesys].qname &&
+	    strcasecmp(qdevs[filesys].qname, "MDV") == 0 &&
+	    RW(NAME_REF(f)) == 4 &&
+	    strncasecmp((char *)NAME_REF(f) + 2, "BOOT", 4) == 0) {
+		int target_filesys = filesys;
+		int target_drive = drive;
+
+		boot_device_alias_pending = 0;
+		if (qdevs[filesys].bootAlias[drive - 1])
+			qdevs[filesys].Present[drive - 1] = 0;
+		if (resolve_boot_device(&target_filesys, &target_drive)) {
+			filesys = target_filesys;
+			drive = target_drive;
+		}
+	}
+
 	alloc_fcb = 0;
 
 	SET_FILESYS(f, filesys);
@@ -701,10 +752,14 @@ void ResetFileDrivers(void)
 	struct mdvFile *f;
 	struct HF_FCB *fcb, *nfcb;
 
+	boot_device_alias_pending = 1;
+
 	for (fs = 0; fs < MAXDEV; fs++) {
 		if (!qdevs[fs].qname)
 			continue;
 		for (dr = 0; dr < 8; dr++) {
+			if (qdevs[fs].bootAlias[dr])
+				qdevs[fs].Present[dr] = 1;
 			f = qdevs[fs].FileList[dr];
 			for (n = 0; f != nil && n < 4096; n++) {
 				uintptr_t off = (uintptr_t)f - (uintptr_t)memBase;
