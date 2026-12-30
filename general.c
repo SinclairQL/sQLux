@@ -345,6 +345,8 @@ void FrameInt(void)
 	hw_trace_frame();
 	if (trump_mapped)
 		trump_frame();
+	qimi_poll();
+	thor_poll();
 	/* the frame interrupt is latched on the rising edge of VSYNC */
 	if ((theInt & 8) == 0) {
 		theInt |= 8;

@@ -48,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `ZX8301_CONTENTION`: the frame interrupt is taken after the running instruction only if it arrives before the last prefetch of that instruction; otherwise one more instruction runs first, as measured on a real QL
 
 ### Fixed
+- `MOUSE = QIMI` and `THOR`: the movement is taken by the thread of the CPU, once per frame. The thread of the window changed the interrupt state, and could leave an interrupt pending that was never requested, so the mouse and the frame interrupt stopped
 - CPU: `STOP` with an interrupt already pending stopped the CPU inside the handler of that interrupt, with the mask raised, and nothing could wake it up
 - QXL.WIN: a file created in a directory that already existed (made by a real QL) was put in the root, and was not found afterwards when it came after the directory in the root
 - With TK2, `DELETE` of a file that does not exist hung the emulator: TK2 reads A2 after the failed trap and the OS left there the pointer to the device driver, whose first word is never zero. A2 now comes back pointing at a zero word
