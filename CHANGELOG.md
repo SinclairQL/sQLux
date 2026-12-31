@@ -35,6 +35,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - MCP server for automated testing: send key presses and chords, read QL memory and screen memory, and capture the screen as a PNG through the stdio launcher on Linux and macOS
 
 ### Changed
+- `SOUND` sets the volume of every source: also the speaker with `IPC_ROM`, that had a fixed level, and the QSound chip. With the same `SOUND`, the speaker has the same level with and without `IPC_ROM`. The peak of the speaker and the one of the QSound chip (its three channels together) are 8192 with `SOUND = 10`, so they do not saturate when they play together; the speaker is quieter than before
 - The speed limiter counts the emulated clock cycles actually executed instead of fixed chunks of instructions
 - The emulator waits for the host clock at the end of the last visible line instead of at the frame interrupt, so the keys pressed while it waits are seen in the next frame interrupt: one frame less of input lag (from a key press to the picture, 9.4 ms on average instead of 14.7 ms). The speed of the QL does not change
 - `IPC_ROM`: the keyboard matrix holds the keys really held, and changes that reach the 8049 together are kept 10 ms apart, so that fast typing does not lose keys that a QL would accept
@@ -48,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `ZX8301_CONTENTION`: the frame interrupt is taken after the running instruction only if it arrives before the last prefetch of that instruction; otherwise one more instruction runs first, as measured on a real QL
 
 ### Fixed
+- QSound: the volumes follow the levels measured on a real AY-3-8910 (table by Hacker KAY). Volume 1 was mute, 2 to 4 had the same level (and were mute in mono and in the centre channel), and 14 was the same as 15
 - ZX8302: bit 5 of $18021 is the 65536 Hz clock bit of a real QL; it was always 0, and programs that time a delay with it waited until their own limit
 - `MOUSE = QIMI` and `THOR`: the movement is taken by the thread of the CPU, once per frame. The thread of the window changed the interrupt state, and could leave an interrupt pending that was never requested, so the mouse and the frame interrupt stopped
 - CPU: `STOP` with an interrupt already pending stopped the CPU inside the handler of that interrupt, with the mask raised, and nothing could wake it up

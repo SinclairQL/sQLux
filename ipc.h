@@ -55,7 +55,7 @@ void    ipc_lle_trace(unsigned *bits, unsigned *notes, unsigned *ipc_ms,
 void    ipc_lle_set_trace(int level);
 
 /* Speaker output */
-void    ipc_lle_audio_init(int sample_rate);
+void    ipc_lle_audio_init(int sample_rate, int peak);
 void    ipc_lle_audio_mix(int16_t *stream, int frames);   /* stereo s16 */
 
 #ifdef __cplusplus
