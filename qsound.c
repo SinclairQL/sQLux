@@ -7,6 +7,7 @@
  */
 
 #include "qsound.h"
+#include "QL_sound.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -48,16 +49,18 @@ typedef struct {
     double lpf_l;
     double lpf_r;
 
+    double gain;            // of the sum of the channels, from SOUND
+
 } QSoundState;
 
 static QSoundState qs;
 
-// Realistic logarithmic DAC voltage table (~3dB attenuation per step)
-static const int16_t ayemu_dac_table[32] = {
-    0,   0,   0,   0,   0,   1,   1,   1,
-    1,   1,   1,   2,   2,   2,   3,   4,
-    5,   6,   7,   8,  10,  12,  14,  17,
-   20,  24,  28,  33,  37,  40,  40,  40
+// DAC level of each volume, measured on a real AY-3-8910 by Hacker KAY (the
+// table of libayemu), scaled to SOUND_PEAK. The steps are not even: from 3-4 dB
+// in the low volumes to 1.5 dB in the high ones.
+static const int16_t ayemu_dac_table[16] = {
+       0,  105,  152,  222,  327,  484,  675, 1103,
+    1299, 2088, 2917, 3662, 4621, 5803, 6899, SOUND_PEAK
 };
 
 extern char *emulatorOptionString(const char *name);
@@ -70,13 +73,15 @@ int qsound_fit(void) {
     return 0;
 }
 
-void qsound_init(int clock_hz, int sample_rate, int stereo_mode) {
+void qsound_init(int clock_hz, int sample_rate, int stereo_mode, int peak) {
     memset(&qs, 0, sizeof(qs));
     qs.enabled = 1;
     // Default to Sinclair QL QSound clock (750 kHz)
     qs.chip_freq = (clock_hz > 0) ? (double)clock_hz : 750000.0;
     qs.sound_freq = (sample_rate > 0) ? (double)sample_rate : 44100.0;
     qs.stereo_mode = stereo_mode;
+    // The 3 keeps the three channels together within the peak
+    qs.gain = (double)peak / (3.0 * SOUND_PEAK);
     qs.tacts_per_sample = qs.chip_freq / (8.0 * qs.sound_freq);
     qsound_reset();
 }
@@ -317,19 +322,19 @@ void qsound_render_mix_s16(int16_t *stream, int len) {
         // Channel A Output
         if ((qs.bit_a || (r7 & 0x01)) && (qs.bit_n || (r7 & 0x08))) {
             int v = (qs.regs[8] & 0x10) ? qs.env_vol : (qs.regs[8] & 0x0F);
-            if (v > 0) out_a = ayemu_dac_table[v * 2 + 1];
+            out_a = ayemu_dac_table[v];
         }
 
         // Channel B Output
         if ((qs.bit_b || (r7 & 0x02)) && (qs.bit_n || (r7 & 0x10))) {
             int v = (qs.regs[9] & 0x10) ? qs.env_vol : (qs.regs[9] & 0x0F);
-            if (v > 0) out_b = ayemu_dac_table[v * 2 + 1];
+            out_b = ayemu_dac_table[v];
         }
 
         // Channel C Output
         if ((qs.bit_c || (r7 & 0x04)) && (qs.bit_n || (r7 & 0x20))) {
             int v = (qs.regs[10] & 0x10) ? qs.env_vol : (qs.regs[10] & 0x0F);
-            if (v > 0) out_c = ayemu_dac_table[v * 2 + 1];
+            out_c = ayemu_dac_table[v];
         }
 
         // -------------------------------------------------------------
@@ -341,20 +346,20 @@ void qsound_render_mix_s16(int16_t *stream, int len) {
         switch (qs.stereo_mode) {
         case QSOUND_MODE_STEREO_ABC:
             // Channel A = Left, Channel B = Center (50/50), Channel C = Right
-            raw_l = (double)((out_a + (out_b / 2)) * 256);
-            raw_r = (double)((out_c + (out_b / 2)) * 256);
+            raw_l = (out_a * 2 + out_b) * qs.gain;
+            raw_r = (out_c * 2 + out_b) * qs.gain;
             break;
 
         case QSOUND_MODE_STEREO_ACB:
             // Channel A = Left, Channel C = Center (50/50), Channel B = Right
-            raw_l = (double)((out_a + (out_c / 2)) * 256);
-            raw_r = (double)((out_b + (out_c / 2)) * 256);
+            raw_l = (out_a * 2 + out_c) * qs.gain;
+            raw_r = (out_b * 2 + out_c) * qs.gain;
             break;
 
         case QSOUND_MODE_MONO:
         default:
             // Mono mixdown: sum all channels equally
-            raw_l = raw_r = (double)(((out_a + out_b + out_c) / 2) * 256);
+            raw_l = raw_r = (out_a + out_b + out_c) * qs.gain;
             break;
         }
 

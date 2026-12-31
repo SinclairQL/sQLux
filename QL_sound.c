@@ -48,7 +48,7 @@ typedef struct {
  * Local variables
  */
 static bool sound_enabled = false;	// True if sound enabled successfully
-static int audio_volume; 		// audio volume, 0 to 127
+static int sound_peak; 			// peak of each source, 0 to SOUND_PEAK
 
 static SDL_AudioStream *QLSDLStream = NULL;
 static SDL_AudioSpec have;
@@ -135,8 +135,8 @@ void initSound(int volume) {
 		if (qliont_ay_mapped && qsfreq <= 0)
 			qsfreq = QLIONT_AY_CLOCK;
 		const int qsstereo = emulatorOptionInt("qsstereo");
-		qsound_init(qsfreq, have.freq, qsstereo);
-		ipc_lle_audio_init(have.freq);
+		qsound_init(qsfreq, have.freq, qsstereo, sound_peak);
+		ipc_lle_audio_init(have.freq, sound_peak);
 
 		// The device is opened paused; start it running.
 		SDL_ResumeAudioStreamDevice(QLSDLStream);
@@ -162,7 +162,7 @@ static void setVolume(int volume) {
 	if (volume >10)
 		volume = 10;
 
-	audio_volume = 12 * volume;
+	sound_peak = SOUND_PEAK * volume / 10;
 }
 
 void PackIPCCommand(unsigned char *arg, unsigned char *pack) {
@@ -529,7 +529,7 @@ static void populateBuffer(int start, int samples, Sint16* buffer, int len)
 	int buffer_pos = start;
 
 	while (buffer_pos < (samples + start)) {
-		Sint16 val = (Sint16)(audio_volume * 256 * c_sound.wave_state);
+		Sint16 val = (Sint16)(sound_peak * c_sound.wave_state);
 		// Write beeper sample to both channels (Left and Right)
 		buffer[buffer_pos * 2]     = val;
 		buffer[buffer_pos * 2 + 1] = val;

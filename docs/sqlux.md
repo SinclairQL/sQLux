@@ -575,7 +575,7 @@ ZX8301_VSYNC_LINES = 32
 ```
 
 `SOUND`
-Enables sound support. By default sound is enabled at minimum volume (1). A value of 0 disables sound. Values from 1 to 10 enables sound, and sets the output volume.
+Enables sound support. By default sound is enabled at minimum volume (1). A value of 0 disables sound. Values from 1 to 10 enables sound, and sets the output volume of the speaker (also with `IPC_ROM`) and of the QSound chip.
 
 ```
 SOUND = 4
@@ -823,7 +823,7 @@ Many thanks to Silvestor from the QLForum for his detailed disassembly of the QL
 
 sQLux features full emulation of the QSound audio expansion card:
 - **I/O Decoding:** Supports both MC6821 PIA bus access (ports `$C2000`–`$C2003`) and direct AY register access (ports `$C3000`–`$C3003`).
-- **Sound Engine:** Accurate tone generators, 32-step logarithmic DAC volume curve, and a 17-bit LFSR pseudo-random noise generator.
+- **Sound Engine:** Accurate tone generators, 16-step DAC volume curve measured on a real AY-3-8910, and a 17-bit LFSR pseudo-random noise generator.
 - **Stereo Panning:** Configurable via `QSSTEREO` (Mono, ABC, or ACB stereo panning).
 - **Filtering:** Single-pole analog low-pass filtering simulating the physical output stage.
 

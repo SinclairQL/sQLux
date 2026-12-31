@@ -27,7 +27,7 @@ extern "C" {
 
 // Core lifecycle
 int     qsound_fit(void);
-void    qsound_init(int clock_hz, int sample_rate, int stereo_mode);
+void    qsound_init(int clock_hz, int sample_rate, int stereo_mode, int peak);
 void    qsound_reset(void);
 
 // TODO: next three funcions are unused, confirm and delete. (also from qsound.c)

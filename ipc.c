@@ -243,7 +243,10 @@ static unsigned baud = 9600;
 #ifndef AUDIO_AVG_SAMPLES
 #define AUDIO_AVG_SAMPLES 44100.0
 #endif
-#define AUDIO_AMPLITUDE 6000
+
+/* Height of the square wave, from 0 to the top. Without its DC level it is
+ * the same +-peak as the beeper of the high level IPC. */
+static double   audio_amplitude = 0.0;
 
 static int      audio_rate = 0;
 static uint64_t units_per_sample = 0;
@@ -294,7 +297,7 @@ static void audio_advance(uint64_t units)
 			unsigned wr = ring_wr, rd = ring_rd;
 			if (((wr - rd) & (AUDIO_RING - 1)) < AUDIO_MAX_FILL) {
 				ring[wr & (AUDIO_RING - 1)] = (int16_t)(
-					AUDIO_AMPLITUDE * sample_acc /
+					audio_amplitude * sample_acc /
 					(double)units_per_sample);
 				ring_wr = (wr + 1) & (AUDIO_RING - 1);
 			}
@@ -304,11 +307,12 @@ static void audio_advance(uint64_t units)
 	}
 }
 
-void ipc_lle_audio_init(int sample_rate)
+void ipc_lle_audio_init(int sample_rate, int peak)
 {
 	if (sample_rate <= 0)
 		return;
 	audio_rate = sample_rate;
+	audio_amplitude = 2.0 * peak;
 	units_per_sample = UNITS_PER_SECOND / (uint64_t)sample_rate;
 	sample_units = 0;
 	sample_acc = 0.0;
