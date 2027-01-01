@@ -44,10 +44,6 @@ extern uint16_t DEVPEFO_OCODE;
 #define IPC_CMD_CODE        0xadc0
 #define IPCR_CMD_CODE       0xadc1
 #define IPCW_CMD_CODE       0xadc2
-#define MDVR_CMD_CODE       0xadc3   /* patch vectored utilities */
-#define MDVW_CMD_CODE       0xadc4
-#define MDVV_CMD_CODE       0xadc5
-#define MDVH_CMD_CODE       0xadc6
 #define FSTART_CMD_CODE     0xadc7
 
 #define ROMINIT_CMD_CODE    0xaaa0

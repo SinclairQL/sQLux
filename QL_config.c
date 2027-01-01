@@ -254,24 +254,6 @@ int LoadMainRom(void) /* load and modify QL ROM */
 			}
 		}
 
-		// Only patch low-level sector drivers if no .mdv image is configured
-		// (mdv1 or mdv2).
-		// If an .mdv cartridge is present, preserve the original ROM 68008 code that reads $18020/$18022.
-		if (!mdv_images_configured()) {
-			WW((((Ptr)memBase + 0x4000 +
-			     RW((uw16 *)((Ptr)memBase + 0x124)))),
-			   MDVR_CMD_CODE); /* read mdv sector */
-			WW((((Ptr)memBase + 0x4000 +
-			     RW((uw16 *)((Ptr)memBase + 0x126)))),
-			   MDVW_CMD_CODE); /* write mdv sector */
-			WW(((uw16 *)((Ptr)memBase + 0x4000 +
-				     RW((uw16 *)((Ptr)memBase + 0x128)))),
-			   MDVV_CMD_CODE); /* verify mdv sector */
-			WW(((uw16 *)((Ptr)memBase + 0x4000 +
-				     RW((uw16 *)((Ptr)memBase + 0x12a)))),
-			   MDVH_CMD_CODE); /* read mdv sector header */
-		}
-
 		if (!isMinerva && emulatorOptionInt("fast_startup"))
 			WW(((uw16 *)((Ptr)memBase + RL(&memBase[1]))),
 			   FSTART_CMD_CODE); /* fast startup patch */

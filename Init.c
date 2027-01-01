@@ -13,11 +13,6 @@ void UseIPC(void);
 void ReadIPC(void);
 void WriteIPC(void);
 
-void ReadMdvSector(void);
-void WriteMdvSector(void);
-void VerifyMdvSector(void);
-void ReadMdvHeader(void);
-
 void DoOpt1(void);
 void DoOpt2(void);
 
