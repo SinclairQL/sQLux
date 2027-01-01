@@ -838,7 +838,6 @@ void emulatorInit()
 		qlux_table[IPC_CMD_CODE] = UseIPC; /* install pseudoops */
 		qlux_table[IPCR_CMD_CODE] = ReadIPC;
 		qlux_table[IPCW_CMD_CODE] = WriteIPC;
-		qlux_table[KEYTRANS_CMD_CODE] = QL_KeyTrans;
 
 		qlux_table[FSTART_CMD_CODE] = FastStartup;
 	}

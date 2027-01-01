@@ -42,8 +42,6 @@ extern long long qlClock;
 extern w32  EMUL_IPC_LOC;
 extern w32  EMUL_IPCR_LOC;
 extern w32  EMUL_IPCW_LOC;
-extern w32  EMUL_KEYTRANS_LOC;
-extern uw16 EMUL_KT_CODE;
 
 
 void SetDisplayMode(void);

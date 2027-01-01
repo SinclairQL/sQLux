@@ -256,23 +256,6 @@ void CheckCapsLock(short m)
 	}
 }
 
-void QL_KeyTrans(void)
-{	if((Ptr)gPC-(Ptr)memBase-2!=KEYTRANS_CMD_ADDR)
-	{	exception=4;
-		extraFlag=true;
-		nInst2=nInst;
-		nInst=0;
-		return;
-	}
-	if(asciiChar)
-	{	reg[1]=asciiChar;
-		asciiChar=0;
-		WriteLong(aReg[7],ReadLong(aReg[7])+4);
-		rts();
-	}
-	else qlux_table[code=KEYTRANS_OCODE]();
-}
-
 /* Minerva Keyboard handling */
 void KbdCmd(void)   /* do IPC command */
 {
