@@ -2,6 +2,7 @@
 #include <SDL3/SDL.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "debug.h"
 #include "QL68000.h"
 #include "QL_sound.h"
@@ -48,7 +49,7 @@ typedef struct {
  * Local variables
  */
 static bool sound_enabled = false;	// True if sound enabled successfully
-static int sound_peak; 			// peak of each source, 0 to SOUND_PEAK
+static int speaker_peak; 		// peak of the speaker, 0 to SOUND_PEAK
 
 static SDL_AudioStream *QLSDLStream = NULL;
 static SDL_AudioSpec have;
@@ -64,7 +65,6 @@ void audioCallback(void* userdata, Uint8* stream, int len);
 static void SDLCALL QLAudioStreamCallback(void* userdata, SDL_AudioStream* stream,
 					  int additional_amount, int total_amount);
 
-static void setVolume(int volume);
 static void setPitchDuration();
 static void getNewPitch();
 static void randomAdjust();
@@ -84,10 +84,23 @@ static void silenceBuffer(int start, Sint16* buffer, int len);
 #define SAMPLES 512		// Number of samples in a callback
 #define MAX_IPC_PARAMS 16 	// For the case where all 16 slots yield 8 bits
 
-void initSound(int volume) {
+static int clampVolume(int volume) {
+	return volume < 0 ? 0 : volume > 10 ? 10 : volume;
+}
 
+void soundVolumes(const char *option, int *speaker, int *psg) {
+	const char *comma = strchr(option, ',');
 
-	if ((volume != 0) && (!sound_enabled)) {
+	*speaker = clampVolume(atoi(option));
+	*psg = comma ? clampVolume(atoi(comma + 1)) : *speaker;
+}
+
+void initSound(const char *option) {
+	int speaker, psg;
+
+	soundVolumes(option, &speaker, &psg);
+
+	if ((speaker || psg) && (!sound_enabled)) {
 		// Create the sound driver
 		if(!SDL_Init(SDL_INIT_AUDIO)) {
 			if (V1) {
@@ -125,7 +138,7 @@ void initSound(int volume) {
 			return;
 		}
 
-		setVolume(volume);
+		speaker_peak = SOUND_PEAK * speaker / 10;
 		sound.in_use = -1; 		// index in use by callback (-1 = none)
 		sound.last_written = -1;	// index last written by by BeepSound (-1 = None)
 		sound_enabled = true;
@@ -135,8 +148,9 @@ void initSound(int volume) {
 		if (qliont_ay_mapped && qsfreq <= 0)
 			qsfreq = QLIONT_AY_CLOCK;
 		const int qsstereo = emulatorOptionInt("qsstereo");
-		qsound_init(qsfreq, have.freq, qsstereo, sound_peak);
-		ipc_lle_audio_init(have.freq, sound_peak);
+		qsound_init(qsfreq, have.freq, qsstereo,
+			    SOUND_PEAK * psg / 10);
+		ipc_lle_audio_init(have.freq, speaker_peak);
 
 		// The device is opened paused; start it running.
 		SDL_ResumeAudioStreamDevice(QLSDLStream);
@@ -154,15 +168,6 @@ void closeSound() {
 		SDL_DestroyAudioStream(QLSDLStream);
 		QLSDLStream = NULL;
 	}
-}
-
-static void setVolume(int volume) {
-	volume = abs(volume);
-
-	if (volume >10)
-		volume = 10;
-
-	sound_peak = SOUND_PEAK * volume / 10;
 }
 
 void PackIPCCommand(unsigned char *arg, unsigned char *pack) {
@@ -529,7 +534,7 @@ static void populateBuffer(int start, int samples, Sint16* buffer, int len)
 	int buffer_pos = start;
 
 	while (buffer_pos < (samples + start)) {
-		Sint16 val = (Sint16)(sound_peak * c_sound.wave_state);
+		Sint16 val = (Sint16)(speaker_peak * c_sound.wave_state);
 		// Write beeper sample to both channels (Left and Right)
 		buffer[buffer_pos * 2]     = val;
 		buffer[buffer_pos * 2 + 1] = val;

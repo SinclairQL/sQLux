@@ -10,7 +10,9 @@
 
 extern volatile bool soundOn;
 
-void initSound(int volume);
+/* SOUND = speaker[,PSG], each from 0 to 10; with only one, it is for both */
+void soundVolumes(const char *option, int *speaker, int *psg);
+void initSound(const char *option);
 void BeepSound(unsigned char*);
 void KillSound(void);
 void closeSound();
