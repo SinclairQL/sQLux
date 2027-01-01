@@ -6,11 +6,6 @@ void UseIPC(void);
 void ReadIPC(void);
 void WriteIPC(void);
 
-void ReadMdvSector(void);
-void WriteMdvSector(void);
-void VerifyMdvSector(void);
-void ReadMdvHeader(void);
-
 void FastStartup(void);
 void MdvIO(void);
 void MdvOpen(void);
