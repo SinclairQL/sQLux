@@ -1618,6 +1618,14 @@ static bool QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 		SDLQLModsChanged();
 		return true;
 	case SDLK_RALT:
+		/*
+		 * SDL3 keymaps translate the physical AltGr key (XKB
+		 * ISO_Level3_Shift) to SDLK_MODE, not SDLK_RALT as SDL2
+		 * did; the scancode stays SDL_SCANCODE_RALT. Without this
+		 * case AltGr never reaches sdl_grfstate and the MOD_GRF
+		 * mappings ([ ] { } @ # | ...) are unreachable.
+		 */
+	case SDLK_MODE:
 		if (usegrfstate) {
 			sdl_grfstate = pressed;
 			return true;

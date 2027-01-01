@@ -66,6 +66,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - Keyboard without `IPC_ROM`: when the QL did not read the keyboard for a while, the 50th key pressed emptied the queue of keys and all of them were lost. Now the IPC keeps the first 7 keys and loses the ones after them, as the 8049 does on a QL
 - `IPC_ROM`: bit 6 of the IPC status (pin P2.6 of the 8049) reads 1, as on a real QL with nothing connected to the serial ports, so the IPC answers the status request with the same bits and timing as on the QL (it read 0)
 - A write to the IPC link ($18003) raises the interface interrupt (bit 1 of $18021), as on a real QL. Minerva finds it pending after the frame interrupt and polls the IPC a second time, so it makes two transactions with the IPC in every frame, as on a real QL
+- AltGr (right Alt) with `KBD = IT`, `ES`, `PT` and `DE`: SDL3 reports the physical AltGr key as `SDLK_MODE` and not as `SDLK_RALT` as SDL2 did, so the AltGr state was never set and `#`, `@`, `[`, `]`, `{`, `}` and `|` were sent as the mapping of the key without it. The AltGr key is now handled with either keycode; for a keymap without AltGr mappings it sets ALT again, as with SDL2
 
 ## 1.1.1 - 2025-03-12
 ### Changed
