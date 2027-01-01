@@ -476,6 +476,8 @@ BDI1 = QL_BDI.bin
 `BOOT_DEVICE`
 changes the device the QDOS rom boots from, in rom the default is mdv1\_. Set this to any valid device from above, but it is limited to 4 characters. It works with any ROM that has the names `BOOT` and `mdv1_boot` together, as Minerva, JS, JM and MG do; with any other one there is a warning and nothing is changed.
 
+It is only tested with Minerva, JS, MF, MG and AH; with other ROMs it may not work. It does not work with Tyche, that does not look for `mdv1_boot`: it boots from `FLP1`, its default device, and `BOOT_DEVICE` is ignored with a warning.
+
 The ROMs of the disk interfaces do their own trick to boot from their drives: the Trump Card and the QubIDE / QubATA call themselves `MDV` until they are used for the first time, and QUBSD loads `win1_boot` before anything else. Without `BOOT_DEVICE` (or with `mdv1`) they work as the real ones. With other device their ROMs are patched as well, in memory only, so that they keep the names `FLP` and `WIN` and the QL boots from the device given here, whatever interfaces are fitted. `NO_PATCH = 1` disables all of it.
 
 ```
