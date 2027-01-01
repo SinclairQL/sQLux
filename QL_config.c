@@ -73,13 +73,6 @@ rty:
 	return 0;
 }
 
-static void PatchKeyTrans(void)
-{
-	KEYTRANS_CMD_ADDR = RL((Ptr)memBase + 0xbff2);
-	KEYTRANS_OCODE = RW((uw16 *)((Ptr)memBase + KEYTRANS_CMD_ADDR));
-	WW(((uw16 *)((Ptr)memBase + KEYTRANS_CMD_ADDR)), KEYTRANS_CMD_CODE);
-}
-
 static Cond PatchFind(void)
 {
 	Cond ok;
@@ -302,8 +295,6 @@ int LoadMainRom(void) /* load and modify QL ROM */
 					WW(((uw16 *)((Ptr)memBase + a)),
 					   0x9802);
 			}
-
-			PatchKeyTrans();
 		}
 
 		p = InstallQemlRom();

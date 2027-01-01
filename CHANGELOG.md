@@ -49,6 +49,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `ZX8301_CONTENTION`: the frame interrupt is taken after the running instruction only if it arrives before the last prefetch of that instruction; otherwise one more instruction runs first, as measured on a real QL
 
 ### Fixed
+- Without `IPC_ROM`, the ROM was patched at the address found in $BFF2, that only some ROMs have there: the emulator crashed at start with the Tyche ROM, and the first word of the AH ROM was overwritten. The patch had no use any more, the ROM always translates the keys, and it has been removed
 - QSound: the volumes follow the levels measured on a real AY-3-8910 (table by Hacker KAY). Volume 1 was mute, 2 to 4 had the same level (and were mute in mono and in the centre channel), and 14 was the same as 15
 - ZX8302: bit 5 of $18021 is the 65536 Hz clock bit of a real QL; it was always 0, and programs that time a delay with it waited until their own limit
 - `MOUSE = QIMI` and `THOR`: the movement is taken by the thread of the CPU, once per frame. The thread of the window changed the interrupt state, and could leave an interrupt pending that was never requested, so the mouse and the frame interrupt stopped

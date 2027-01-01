@@ -5,7 +5,6 @@
 void UseIPC(void);
 void ReadIPC(void);
 void WriteIPC(void);
-void QL_KeyTrans(void);
 
 void ReadMdvSector(void);
 void WriteMdvSector(void);
