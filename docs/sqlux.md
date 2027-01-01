@@ -575,10 +575,16 @@ ZX8301_VSYNC_LINES = 32
 ```
 
 `SOUND`
-Enables sound support. By default sound is enabled at minimum volume (1). A value of 0 disables sound. Values from 1 to 10 enables sound, and sets the output volume of the speaker (also with `IPC_ROM`) and of the QSound chip.
+Output volume, from 0 (mute) to 10 (the default). It can have two values separated by a comma: the first one is for the speaker of the QL (with and without `IPC_ROM`) and the second one for the sound chip (`QSROM` or `QLIONT_AY`), with its three channels and its noise. With only one value, it is used for both. `SOUND = 0` disables the sound.
 
 ```
 SOUND = 4
+```
+
+The sound chip at full volume and a quieter speaker:
+
+```
+SOUND = 3,10
 ```
 
 `JOY1`

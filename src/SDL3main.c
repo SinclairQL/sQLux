@@ -208,7 +208,7 @@ SDL_AppResult SDL_AppInit(void **appstate, int argc, char *argv[])
 			     "failure to create screen");
 		exit(1);
 	}
-	initSound(emulatorOptionInt("sound"));
+	initSound(emulatorOptionString("sound"));
 
 	QLRunInit();
 
