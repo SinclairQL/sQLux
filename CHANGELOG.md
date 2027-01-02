@@ -33,6 +33,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - F12 resets the QL: the 68008 and the IPC start again and the ROM boots, with the files and channels of the emulator's devices closed and its drivers and BASIC extensions linked again
 - `IPC_ROM` option: low level emulation of the IPC (Intel 8049) running its original firmware: keyboard matrix scanning, speaker output and the serial link with the ZX8302
 - MCP server for automated testing: send key presses and chords, read QL memory and screen memory, and capture the screen as a PNG through the stdio launcher on Linux and macOS
+- Swedish keymap for GB roms
 
 ### Changed
 - `SOUND = speaker[,chip]` sets the volume of every source: also the speaker with `IPC_ROM`, that had a fixed level, and the QSound chip, that can have its own volume after a comma. The default is now 10; the sound was disabled without the option. With the same value, the speaker has the same level with and without `IPC_ROM`. The peak of the speaker and the one of the QSound chip (its three channels together) are 8192 with `SOUND = 10`, so they do not saturate when they play together; the speaker is quieter than before
@@ -47,6 +48,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 - `ZX8301_CONTENTION`: the interrupt acknowledge cycle (autovector, VPA) waits for the E clock, so it takes 9 to 18 cycles instead of 4, depending on where it falls in the E period, as measured on a real QL
 - `ZX8301_CONTENTION`: writes to the peripheral registers wait for the ZX8301 as RAM writes do, with at least one wait state, as measured on a real QL
 - `ZX8301_CONTENTION`: the frame interrupt is taken after the running instruction only if it arrives before the last prefetch of that instruction; otherwise one more instruction runs first, as measured on a real QL
+- Added messages where keymap is different from ROM type.
 
 ### Fixed
 - The drives of `DEVICE` and the BASIC extensions were not installed with the Tyche ROM: the place to do it was only searched in a part of the ROM. Now it is searched in the whole ROM, in the same way for all of them

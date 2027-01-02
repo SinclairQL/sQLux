@@ -265,6 +265,7 @@ typedef enum {
 	KEY_ES,
 	KEY_IT,
 	KEY_PT,
+	KEY_GB_SE,
 } KeyboardType;
 
 typedef enum {
@@ -1412,6 +1413,44 @@ static struct SDLQLMap_f sdlqlmap_PT[] = {
 	{ 0x0, 0x0, 0x0 }
 };
 
+/* Swedish host keyboard (SDL3 layout-dependent keycodes).
+ * The accented letters use the existing QL international key combinations.
+ * Ring-A is provisional and needs testing against the selected QL ROM.
+ */
+static struct SDLQLMap_f sdlqlmap_GB_se[] = {
+	{ MOD_NONE, 0x00e5,
+	  (SWAP_CNTRL | SWAP_SHIFT |
+	   QL_QUOTE) }, /* lowercase a-ring: Ctrl+Shift+quote (test with Minerva) */
+	{ MOD_SHIFT, 0x00e5, (SWAP_CNTRL | QL_SHIFT | QL_A) }, /* A-ring */
+	{ MOD_NONE, 0x00e4, (SWAP_CNTRL | QL_ESCAPE) }, /* a-umlaut */
+	{ MOD_SHIFT, 0x00e4, (SWAP_CNTRL | QL_SHIFT | QL_2) },
+	{ MOD_NONE, 0x00f6, (SWAP_CNTRL | SWAP_SHIFT | QL_4) },
+	{ MOD_SHIFT, 0x00f6, (SWAP_CNTRL | QL_SHIFT | QL_D) },
+	{ MOD_SHIFT, SDLK_2, QL_QUOTE }, /* double quote */
+	{ MOD_SHIFT, SDLK_4, QL_4 }, /* Shift+4 -> $ */
+	{ MOD_GRF, SDLK_4, (SWAP_SHIFT | QL_4) }, /* AltGr+4 -> $ */
+	{ MOD_SHIFT, SDLK_6, QL_7 }, /* ampersand */
+	{ MOD_SHIFT, SDLK_7, (SWAP_SHIFT | QL_SLASH) },
+	{ MOD_SHIFT, SDLK_8, QL_9 },
+	{ MOD_SHIFT, SDLK_9, QL_0 },
+	{ MOD_SHIFT, SDLK_0, (SWAP_SHIFT | QL_EQUAL) },
+	{ MOD_NONE, SDLK_PLUS, (SWAP_SHIFT | QL_EQUAL) },
+	{ MOD_SHIFT, SDLK_PLUS, QL_SLASH }, /* question mark */
+	{ MOD_NONE, SDLK_LESS, (SWAP_SHIFT | QL_COMMA) },
+	{ MOD_SHIFT, SDLK_LESS, QL_PERIOD },
+	{ MOD_SHIFT, SDLK_COMMA, (SWAP_SHIFT | QL_SEMICOLON) },
+	{ MOD_SHIFT, SDLK_PERIOD, QL_SEMICOLON },
+	{ MOD_GRF, SDLK_2, (SWAP_SHIFT | QL_2) }, /* at sign */
+	{ MOD_GRF, SDLK_7, (SWAP_SHIFT | QL_LBRACKET) },
+	{ MOD_GRF, SDLK_8, QL_LBRACKET },
+	{ MOD_GRF, SDLK_9, QL_RBRACKET },
+	{ MOD_GRF, SDLK_0, (SWAP_SHIFT | QL_RBRACKET) },
+	{ MOD_GRF, SDLK_LESS, QL_BACKSLASH },
+	{ MOD_NONE, SDLK_KP_PLUS, (SWAP_SHIFT | QL_EQUAL) },
+	{ MOD_NONE, SDLK_KP_MULTIPLY, (SWAP_SHIFT | QL_8) },
+	{ 0, 0, 0 }
+};
+
 static struct SDLQLMap sdlqlmap_default[] = { { SDLK_LEFT, QL_LEFT },
 					      { SDLK_UP, QL_UP },
 					      { SDLK_RIGHT, QL_RIGHT },
@@ -1901,7 +1940,7 @@ static void setKeyboardLayout(void)
 		sdlqlmap = sdlqlmap_GB_ch;
 		keyboard = KEY_GB_CH;
 		if (V1)
-			printf("Using GB_ch keymap.\n");
+			printf("Using CH keymap for GB roms.\n");
 	} else if (!strncasecmp("DE", kbd_string, 2)) {
 // MacOS receives a specific keymap...
 #if defined(__APPLE__) && defined(__MACH__)
@@ -1916,7 +1955,7 @@ static void setKeyboardLayout(void)
 		sdlqlmap = sdlqlmap_GB;
 		keyboard = KEY_GB;
 		if (V1)
-			printf("Using GB keymap.\n");
+			printf("Using GB keymap for GB roms.\n");
 	} else if (!strncasecmp("ES", kbd_string, 2)) {
 		sdlqlmap = sdlqlmap_ES;
 		keyboard = KEY_ES;
@@ -1929,6 +1968,12 @@ static void setKeyboardLayout(void)
 		usegrfstate = 1;
 		if (V1)
 			printf("Using IT keymap.\n");
+	} else if (!strncasecmp("SE", kbd_string, 2)) {
+		sdlqlmap = sdlqlmap_GB_se;
+		keyboard = KEY_GB_SE;
+		usegrfstate = 1;
+		if (V1)
+			printf("Using SE keymap for GB roms.\n");
 	} else if (!strncasecmp("PT", kbd_string, 2)) {
 		sdlqlmap = sdlqlmap_PT;
 		keyboard = KEY_PT;
