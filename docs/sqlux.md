@@ -516,7 +516,7 @@ FIXASPECT = 1
 ```
 
 `KBD`
-Select the keyboard language. Valid options are `GB`, `GB_ch`, `DE`, `ES`, `IT`, `PT` and `US`. Defaults to `US`.
+Select the keyboard language. Valid options are `GB`, `GB_ch`, `GB_se` `DE`, `ES`, `IT`, `PT` and `US`. Defaults to `US`.
 
 `PT` is for a Portuguese host keyboard with a Portuguese QL ROM. The ROM starts in English
 mode: press ALT CAPSLOCK (Option Caps Lock on macOS) to switch it to Portuguese mode, and again
