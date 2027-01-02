@@ -265,6 +265,7 @@ typedef enum {
 	KEY_ES,
 	KEY_IT,
 	KEY_PT,
+	KEY_FI,
 } KeyboardType;
 
 typedef enum {
@@ -1412,6 +1413,64 @@ static struct SDLQLMap_f sdlqlmap_PT[] = {
 	{ 0x0, 0x0, 0x0 }
 };
 
+// Finnish host keyboard with an English QL ROM. å ä ö are the CTRL SHIFT
+// combinations that produce them. The dead keys ´ and ¨ alone give nothing.
+#define SDL_DEADKEY_DIA 168
+
+static struct SDLQLMap_f sdlqlmap_FI[] = {
+	{ MOD_NONE, 229, (SWAP_SHIFT | SWAP_CNTRL | QL_QUOTE) }, // å
+	{ MOD_SHIFT, 229, (SWAP_CNTRL | QL_B) }, // Å
+	{ MOD_NONE, 228, (SWAP_CNTRL | QL_ESCAPE) }, // ä
+	{ MOD_SHIFT, 228, (SWAP_CNTRL | QL_2) }, // Ä
+	{ MOD_NONE, 246, (SWAP_SHIFT | SWAP_CNTRL | QL_4) }, // ö
+	{ MOD_SHIFT, 246, (SWAP_CNTRL | QL_D) }, // Ö
+	{ MOD_NONE, 167, (SWAP_SHIFT | SWAP_CNTRL | QL_V) }, // §
+	{ MOD_SHIFT, 167, (SWAP_CNTRL | QL_Z) }, // °
+	{ MOD_SHIFT, SDLK_2, QL_QUOTE }, // "
+	{ MOD_SHIFT, SDLK_6, QL_7 }, // &
+	{ MOD_SHIFT, SDLK_7, (SWAP_SHIFT | QL_SLASH) }, // /
+	{ MOD_SHIFT, SDLK_8, QL_9 }, // (
+	{ MOD_SHIFT, SDLK_9, QL_0 }, // )
+	{ MOD_SHIFT, SDLK_0, (SWAP_SHIFT | QL_EQUAL) }, // =
+	{ MOD_NONE, SDLK_PLUS, (SWAP_SHIFT | QL_EQUAL) }, // +
+	{ MOD_SHIFT, SDLK_PLUS, QL_SLASH }, // ?
+	{ MOD_SHIFT, SDL_DEADKEY_DIA, QL_6 }, // ^
+	{ MOD_SHIFT, SDLK_APOSTROPHE, QL_8 }, // *
+	{ MOD_NONE, SDLK_LESS, (SWAP_SHIFT | QL_COMMA) }, // <
+	{ MOD_SHIFT, SDLK_LESS, QL_PERIOD }, // >
+	{ MOD_SHIFT, SDLK_COMMA, (SWAP_SHIFT | QL_SEMICOLON) }, // ;
+	{ MOD_SHIFT, SDLK_PERIOD, QL_SEMICOLON }, // :
+	{ MOD_NONE, SDLK_KP_PLUS, (SWAP_SHIFT | QL_EQUAL) },
+	{ MOD_NONE, SDLK_KP_MULTIPLY, (SWAP_SHIFT | QL_8) },
+#if defined(__APPLE__) && defined(__MACH__)
+	// macOS ("Option"-based)
+	{ MOD_ALT, SDLK_2, (SWAP_ALT | SWAP_SHIFT | QL_2) }, // @
+	{ MOD_ALT, SDLK_3, (SWAP_ALT | QL_POUND) }, // £
+	{ MOD_ALT, SDLK_4, (SWAP_ALT | SWAP_SHIFT | QL_4) }, // $
+	{ MOD_ALT, SDLK_7, (SWAP_ALT | SWAP_SHIFT | QL_BACKSLASH) }, // |
+	{ MOD_ALT | MOD_SHIFT, SDLK_7,
+	  (SWAP_ALT | SWAP_SHIFT | QL_BACKSLASH) }, // backslash
+	{ MOD_ALT, SDLK_8, (SWAP_ALT | QL_LBRACKET) }, // [
+	{ MOD_ALT, SDLK_9, (SWAP_ALT | QL_RBRACKET) }, // ]
+	{ MOD_ALT | MOD_SHIFT, SDLK_8, (SWAP_ALT | QL_LBRACKET) }, // {
+	{ MOD_ALT | MOD_SHIFT, SDLK_9, (SWAP_ALT | QL_RBRACKET) }, // }
+	{ MOD_ALT, SDL_DEADKEY_DIA, (SWAP_ALT | SWAP_SHIFT | QL_POUND) }, // ~
+#else
+	// Windows and Linux (Alt-GR-based)
+	{ MOD_GRF, SDLK_2, (SWAP_SHIFT | QL_2) }, // @
+	{ MOD_GRF, SDLK_3, QL_POUND }, // £
+	{ MOD_GRF, SDLK_4, (SWAP_SHIFT | QL_4) }, // $
+	{ MOD_GRF, SDLK_7, (SWAP_SHIFT | QL_LBRACKET) }, // {
+	{ MOD_GRF, SDLK_8, QL_LBRACKET }, // [
+	{ MOD_GRF, SDLK_9, QL_RBRACKET }, // ]
+	{ MOD_GRF, SDLK_0, (SWAP_SHIFT | QL_RBRACKET) }, // }
+	{ MOD_GRF, SDLK_PLUS, QL_BACKSLASH }, // backslash
+	{ MOD_GRF, SDLK_LESS, (SWAP_SHIFT | QL_BACKSLASH) }, // |
+	{ MOD_GRF, SDL_DEADKEY_DIA, (SWAP_SHIFT | QL_POUND) }, // ~
+#endif
+	{ 0x0, 0x0, 0x0 }
+};
+
 static struct SDLQLMap sdlqlmap_default[] = { { SDLK_LEFT, QL_LEFT },
 					      { SDLK_UP, QL_UP },
 					      { SDLK_RIGHT, QL_RIGHT },
@@ -1674,6 +1733,13 @@ static bool QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 				 (scancode == SDL_SCANCODE_NONUSHASH))
 				sym = SDL_DEADKEY_TILDE;
 		}
+		// Finnish dead keys right of + and right of å
+		if (keyboard == KEY_FI) {
+			if (scancode == SDL_SCANCODE_EQUALS)
+				sym = SDL_DEADKEY_2;
+			else if (scancode == SDL_SCANCODE_RIGHTBRACKET)
+				sym = SDL_DEADKEY_DIA;
+		}
 	}
 #endif
 
@@ -1797,6 +1863,12 @@ static bool QLSDProcessKey(SDL_Keycode sym, SDL_Scancode scancode, int pressed)
 			      0, 1);
 		return true;
 	}
+
+	// Finnish dead keys ´ and ¨ alone give nothing
+	if ((keyboard == KEY_FI) &&
+	    ((sym == SDL_DEADKEY_2) ||
+	     ((sym == SDL_DEADKEY_DIA) && !modifiers && !sdl_grfstate)))
+		return true;
 
 	// Check for releasing a translated dead key
 	if (!pressed && (dkey.id == sym) && !dkey.ignore) {
@@ -1937,6 +2009,14 @@ static void setKeyboardLayout(void)
 #endif
 		if (V1)
 			printf("Using PT keymap.\n");
+	} else if (!strncasecmp("FI", kbd_string, 2)) {
+		sdlqlmap = sdlqlmap_FI;
+		keyboard = KEY_FI;
+#if !(defined(__APPLE__) && defined(__MACH__))
+		usegrfstate = 1;
+#endif
+		if (V1)
+			printf("Using FI keymap.\n");
 	} else if (!strncasecmp("US", kbd_string, 2)) {
 		if (V1)
 			printf("Using US keymap.\n");

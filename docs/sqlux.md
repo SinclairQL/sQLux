@@ -518,7 +518,15 @@ FIXASPECT = 1
 ```
 
 `KBD`
-Select the keyboard language. Valid options are `GB`, `GB_ch`, `DE`, `ES`, `IT`, `PT` and `US`. Defaults to `US`.
+Select the keyboard language. Valid options are `GB`, `GB_ch`, `DE`, `ES`, `FI`, `IT`, `PT` and `US`. Defaults to `US`.
+
+`FI` is for a Finnish host keyboard with an English QL ROM. `å`, `ä`, `ö`, `Å`, `Ä`, `Ö`, `§`
+and `°` are typed directly, and the shifted number row and punctuation follow the Finnish
+layout; shift 4 gives `$`. The dead keys `´` and `¨` give nothing on their own, shift `¨`
+gives `^`. On macOS `@`, `£`, `$`, `|`, `[`, `]` and `~` are on Option 2, 3, 4, 7, 8, 9 and `¨`,
+and `\`, `{` and `}` on Option shift 7, 8, 9, so these Option combinations do not reach the QL
+as ALT. On Windows and Linux they are on AltGr 2, 3, 4, `<`, 8, 9 and `¨`, and `\`, `{` and
+`}` on AltGr `+`, 7, 0.
 
 `PT` is for a Portuguese host keyboard with a Portuguese QL ROM. The ROM starts in English
 mode: press ALT CAPSLOCK (Option Caps Lock on macOS) to switch it to Portuguese mode, and again
