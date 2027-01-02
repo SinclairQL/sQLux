@@ -1893,7 +1893,7 @@ static void setKeyboardLayout(void)
 		sdlqlmap = sdlqlmap_GB_ch;
 		keyboard = KEY_GB_CH;
 		if (V1)
-			printf("Using GB_ch keymap.\n");
+			printf("Using CH keymap for GB roms.\n");
 	} else if (!strncasecmp("DE", kbd_string, 2)) {
 // MacOS receives a specific keymap...
 #if defined(__APPLE__) && defined(__MACH__)
@@ -1908,7 +1908,7 @@ static void setKeyboardLayout(void)
 		sdlqlmap = sdlqlmap_GB;
 		keyboard = KEY_GB;
 		if (V1)
-			printf("Using GB keymap.\n");
+			printf("Using GB keymap for GB roms.\n");
 	} else if (!strncasecmp("ES", kbd_string, 2)) {
 		sdlqlmap = sdlqlmap_ES;
 		keyboard = KEY_ES;
